@@ -16,16 +16,16 @@ crates/
 
 ---
 
-### Phase 1: Core Config Management & Shared Helpers (`mydal-core` + `mydal` CLI) [STATUS: TODO]
+### Phase 1: Core Config Management & Shared Helpers (`mydal-core` + `mydal` CLI) [STATUS: DONE]
 - Goal: Move reusable config validation, redaction, deletion, and connectivity-check logic into `mydal-core` so `mydal`, `mydal-web`, and future crates share one source of truth.
 - Tasks:
-  - [ ] Move `validate_config_file_name`, `suggested_file_names`, and `is_secret_config_file` from `crates/mydal/src/init/init_answers.rs` into `crates/mydal-core/src/config/discovery.rs` and update `crates/mydal` to call them.
-  - [ ] Add `StorageRegistry::load_from_dir(dir)` for isolated single-directory loading (used by mounted container config dirs without merging host global config).
-  - [ ] Add `writer::remove_storage_from_toml` and `writer::delete_storage_entry` to remove `[storage.<name>]` from a TOML file while preserving comments, sibling storages, and `0600` permissions.
-  - [ ] Add `StorageConfig::validate()` to check required non-empty fields before persisting configs (reused by CLI and web forms).
-  - [ ] Add `RedactedStorageSummary` (`crates/mydal-core/src/config/redacted_storage_summary.rs`) exposing storage name, kind, source path, and non-secret fields (bucket/region/endpoint or Dropbox app key + whether refresh token is set) so callers never accidentally serialize secrets into HTML or logs.
-  - [ ] Extract non-printing `verify_storage_connectivity(name, config)` into `mydal-core` (building operator + running `ops::check_connectivity`) and make `crates/mydal/src/connectivity.rs` a thin CLI wrapper that prints the confirmation line.
-  - [ ] Add unit tests in `*_test.rs` files for single-dir loading, TOML deletion, config validation, and secret redaction.
+  - [x] Move `validate_config_file_name`, `suggested_file_names`, and `is_secret_config_file` from `crates/mydal/src/init/init_answers.rs` into `crates/mydal-core/src/config/discovery.rs` and update `crates/mydal` to call them.
+  - [x] Add `StorageRegistry::load_from_dir(dir)` for isolated single-directory loading (used by mounted container config dirs without merging host global config).
+  - [x] Add `writer::remove_storage_from_toml` and `writer::delete_storage_entry` to remove `[storage.<name>]` from a TOML file while preserving comments, sibling storages, and `0600` permissions.
+  - [x] Add `StorageConfig::validate()` to check required non-empty fields before persisting configs (reused by CLI and web forms).
+  - [x] Add `RedactedStorageSummary` (`crates/mydal-core/src/config/redacted_storage_summary.rs`) exposing storage name, kind, source path, and non-secret fields (bucket/region/endpoint or Dropbox app key + whether refresh token is set) so callers never accidentally serialize secrets into HTML or logs.
+  - [x] Extract non-printing `verify_storage_connectivity(name, config)` into `mydal-core` (building operator + running `ops::check_connectivity`) and make `crates/mydal/src/connectivity.rs` a thin CLI wrapper that prints the confirmation line.
+  - [x] Add unit tests in `*_test.rs` files for single-dir loading, TOML deletion, config validation, and secret redaction.
 - Done when: `cargo fmt --all -- --check`, `cargo clippy --all-targets -- -D warnings`, `cargo nextest run --test-threads 1 --fail-fast`, and `cargo test --doc` pass, and existing `mydal` CLI behavior is unchanged.
 
 ---

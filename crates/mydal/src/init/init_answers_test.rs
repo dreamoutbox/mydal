@@ -3,8 +3,7 @@ use std::fs;
 use mydal_core::config::{ConfigFile, S3Config, StorageConfig, StorageName};
 use tempfile::TempDir;
 
-use crate::init::init_answers::{suggested_file_names, validate_config_file_name};
-use crate::init::{InitAnswers, SaveLocation, apply_init_answers, is_secret_config_file};
+use crate::init::{InitAnswers, SaveLocation, apply_init_answers};
 
 fn sample_s3() -> StorageConfig {
     StorageConfig::S3(S3Config {
@@ -42,35 +41,4 @@ fn applies_init_answers_and_updates_gitignore_for_project_secret_file() {
     // Second application does not duplicate the .gitignore entry.
     let updated_again = apply_init_answers(&answers).unwrap();
     assert!(!updated_again);
-}
-
-#[test]
-fn validates_config_file_names_and_secret_classification() {
-    assert!(validate_config_file_name("mydal.toml").is_ok());
-    assert!(validate_config_file_name("mydal.dev.toml").is_ok());
-    assert!(validate_config_file_name("mydal.example.toml").is_err());
-    assert!(validate_config_file_name("other.toml").is_err());
-    assert!(validate_config_file_name("sub/mydal.toml").is_err());
-
-    assert!(!is_secret_config_file("mydal.toml"));
-    assert!(is_secret_config_file("mydal.dev.toml"));
-    assert!(!is_secret_config_file("mydal.example.toml"));
-}
-
-#[test]
-fn suggests_default_plus_existing_config_files() {
-    let dir = TempDir::new().unwrap();
-    fs::write(dir.path().join("mydal.dev.toml"), "").unwrap();
-    fs::write(dir.path().join("mydal.prod.toml"), "").unwrap();
-    fs::write(dir.path().join("mydal.example.toml"), "").unwrap();
-
-    let suggested = suggested_file_names(dir.path());
-    assert_eq!(
-        suggested,
-        vec![
-            "mydal.toml".to_owned(),
-            "mydal.dev.toml".to_owned(),
-            "mydal.prod.toml".to_owned()
-        ]
-    );
 }

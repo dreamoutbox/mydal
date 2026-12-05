@@ -116,6 +116,77 @@ pub fn write_storage_entry(
     write_secret_file(path, &rendered)
 }
 
+/// Removes `[storage.<name>]` from `existing` TOML text while preserving
+/// comments, formatting, and sibling storages.
+///
+/// Returns `(rendered, true)` if the storage was found and removed, or
+/// `(existing.to_owned(), false)` if `[storage.<name>]` was absent.
+///
+/// # Errors
+///
+/// Returns [`ConfigError::EditToml`] if `existing` is invalid TOML.
+pub fn remove_storage_from_toml(
+    existing: &str,
+    path: &Path,
+    name: &StorageName,
+) -> Result<(String, bool), ConfigError> {
+    let mut doc = existing
+        .parse::<DocumentMut>()
+        .map_err(|source| ConfigError::EditToml {
+            path: path.to_path_buf(),
+            source,
+        })?;
+
+    let removed = doc
+        .get_mut("storage")
+        .and_then(Item::as_table_mut)
+        .and_then(|storages| storages.remove(name.as_str()))
+        .is_some();
+
+    if !removed {
+        return Ok((existing.to_owned(), false));
+    }
+
+    if let Some(storage_table) = doc.get("storage").and_then(Item::as_table)
+        && storage_table.is_empty()
+    {
+        doc.remove("storage");
+    }
+
+    let mut rendered = doc.to_string();
+    if !rendered.is_empty() && !rendered.ends_with('\n') {
+        rendered.push('\n');
+    }
+    Ok((rendered, true))
+}
+
+/// Deletes `[storage.<name>]` from `path` if present, writing the updated file
+/// back with `0600` permissions on Unix.
+///
+/// Returns `Ok(false)` when `path` does not exist or `[storage.<name>]` is not
+/// present in `path`.
+///
+/// # Errors
+///
+/// Returns [`ConfigError`] on I/O or TOML editing failure.
+pub fn delete_storage_entry(path: &Path, name: &StorageName) -> Result<bool, ConfigError> {
+    if !path.exists() {
+        return Ok(false);
+    }
+
+    let existing = fs::read_to_string(path).map_err(|source| ConfigError::ReadFile {
+        path: path.to_path_buf(),
+        source,
+    })?;
+    let (rendered, removed) = remove_storage_from_toml(&existing, path, name)?;
+    if !removed {
+        return Ok(false);
+    }
+
+    write_secret_file(path, &rendered)?;
+    Ok(true)
+}
+
 /// Updates only the `refresh_token` key inside `[storage.<name>]` in `existing`
 /// TOML text, preserving comments and all other storages and keys.
 ///

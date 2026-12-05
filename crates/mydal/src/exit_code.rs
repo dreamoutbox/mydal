@@ -29,17 +29,16 @@ impl AppExitCode {
             return Self::Auth;
         }
         if let Some(op_err) = err.downcast_ref::<OperatorError>() {
-            return match op_err {
-                OperatorError::MissingRefreshToken { .. } => Self::Auth,
-                OperatorError::EmptyField { .. } => Self::Config,
-                OperatorError::Build { .. } => Self::Storage,
-            };
+            return Self::from_operator_error(op_err);
         }
         if err.downcast_ref::<ConfigError>().is_some() {
             return Self::Config;
         }
-        if err.downcast_ref::<OpsError>().is_some() {
-            return Self::Storage;
+        if let Some(ops_err) = err.downcast_ref::<OpsError>() {
+            return match ops_err {
+                OpsError::Operator(op_err) => Self::from_operator_error(op_err),
+                _ => Self::Storage,
+            };
         }
 
         let msg = err.to_string();
@@ -56,5 +55,13 @@ impl AppExitCode {
     /// Converts this enum variant into a standard library [`process::ExitCode`].
     pub fn into_process_code(self) -> process::ExitCode {
         process::ExitCode::from(self as u8)
+    }
+
+    fn from_operator_error(op_err: &OperatorError) -> Self {
+        match op_err {
+            OperatorError::MissingRefreshToken { .. } => Self::Auth,
+            OperatorError::EmptyField { .. } => Self::Config,
+            OperatorError::Build { .. } => Self::Storage,
+        }
     }
 }

@@ -6,6 +6,8 @@ use tokio::fs::{self, File};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tracing::Instrument;
 
+use crate::config::{StorageConfig, StorageName};
+use crate::operator::build_operator;
 use crate::ops::paths;
 use crate::ops::{DeleteTarget, OpsError, TransferSummary};
 
@@ -41,6 +43,21 @@ pub async fn check_connectivity(op: &Operator) -> Result<(), OpsError> {
     }
     .instrument(span)
     .await
+}
+
+/// Builds an OpenDAL operator for `name` and verifies connectivity without
+/// writing to stdout.
+///
+/// # Errors
+///
+/// Returns [`OpsError::Operator`] if the operator cannot be built, or
+/// [`OpsError::Storage`] if the remote connectivity check fails.
+pub async fn verify_storage_connectivity(
+    name: &StorageName,
+    config: &StorageConfig,
+) -> Result<(), OpsError> {
+    let op = build_operator(name, config)?;
+    check_connectivity(&op).await
 }
 
 /// Lists entries under `remote` (one path per item, directories ending in `/`).

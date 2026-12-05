@@ -23,6 +23,19 @@ impl StorageRegistry {
         Self::load_from_dirs(global_dir.as_deref(), project_dir)
     }
 
+    /// Loads storages strictly from `dir`, without merging the user's global
+    /// config directory.
+    ///
+    /// Useful for isolated environments such as mounted container directories.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ConfigError`] if any config file fails to read/parse or if the
+    /// same storage name is defined twice within `dir`.
+    pub fn load_from_dir(dir: &Path) -> Result<Self, ConfigError> {
+        Self::load_from_dirs(None, dir)
+    }
+
     /// Loads storages from an explicit optional `global_dir` (skipped if
     /// missing) and `project_dir`.
     ///

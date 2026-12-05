@@ -54,6 +54,59 @@ pub fn is_config_file_name(file_name: &str) -> bool {
     !label.is_empty() && !label.starts_with('.') && !label.ends_with('.')
 }
 
+/// Returns `true` if `file_name` matches `mydal.<label>.toml` (a labelled
+/// secret config file rather than `mydal.toml` or `mydal.example.toml`).
+#[must_use]
+pub fn is_secret_config_file(file_name: &str) -> bool {
+    file_name != DEFAULT_CONFIG_FILE && is_config_file_name(file_name)
+}
+
+/// Validates a user-entered config file name (`mydal.toml` or
+/// `mydal.<label>.toml`, excluding `mydal.example.toml` and any path
+/// separators).
+///
+/// # Errors
+///
+/// Returns [`ConfigError::InvalidConfigFileName`] if the file name contains
+/// path separators or does not match the `mydal` config naming rules.
+pub fn validate_config_file_name(file_name: &str) -> Result<(), ConfigError> {
+    let trimmed = file_name.trim();
+    if trimmed.contains('/') || trimmed.contains('\\') {
+        return Err(ConfigError::InvalidConfigFileName {
+            file_name: file_name.to_owned(),
+            reason: "enter a file name only, without directory separators",
+        });
+    }
+    if is_config_file_name(trimmed) {
+        return Ok(());
+    }
+    Err(ConfigError::InvalidConfigFileName {
+        file_name: file_name.to_owned(),
+        reason: "must be 'mydal.toml' or 'mydal.<label>.toml' (and not 'mydal.example.toml')",
+    })
+}
+
+/// Builds suggested config file choices for `dir`, always including
+/// `mydal.toml` plus any existing matching `mydal*.toml` files in `dir`.
+#[must_use]
+pub fn suggested_file_names(dir: &Path) -> Vec<String> {
+    let mut names = vec![DEFAULT_CONFIG_FILE.to_owned()];
+
+    if dir.is_dir()
+        && let Ok(existing) = discover_config_files(dir)
+    {
+        for path in existing {
+            if let Some(name) = path.file_name().and_then(|n| n.to_str())
+                && !names.iter().any(|existing_name| existing_name == name)
+            {
+                names.push(name.to_owned());
+            }
+        }
+    }
+
+    names
+}
+
 /// Returns all matching config files in `dir` in deterministic sorted order.
 ///
 /// # Errors

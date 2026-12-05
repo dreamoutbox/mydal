@@ -11,10 +11,7 @@ use mydal_core::config::{DropboxConfig, S3Config, StorageConfig, StorageKind, St
 
 use crate::auth::run_interactive_dropbox_oauth;
 use crate::connectivity::check_storage_connectivity;
-use crate::init::init_answers::{suggested_file_names, validate_config_file_name};
-use crate::init::{
-    DropboxAuthChoice, InitAnswers, SaveLocation, apply_init_answers, is_secret_config_file,
-};
+use crate::init::{DropboxAuthChoice, InitAnswers, SaveLocation, apply_init_answers};
 
 const AWS_REGIONS: &[&str] = &[
     "us-east-1",
@@ -204,7 +201,7 @@ fn prompt_save_location(project_dir: &Path) -> Result<(SaveLocation, PathBuf)> {
 }
 
 fn prompt_file_name(target_dir: &Path) -> Result<String> {
-    let existing = suggested_file_names(target_dir);
+    let existing = discovery::suggested_file_names(target_dir);
     let help = if existing.len() > 1 {
         format!(
             "Existing files: {} (use 'mydal.toml' or 'mydal.<label>.toml')",
@@ -217,16 +214,18 @@ fn prompt_file_name(target_dir: &Path) -> Result<String> {
     let raw = Text::new("Config file name:")
         .with_default(discovery::DEFAULT_CONFIG_FILE)
         .with_help_message(&help)
-        .with_validator(|input: &str| match validate_config_file_name(input) {
-            Ok(()) => Ok(Validation::Valid),
-            Err(msg) => Ok(Validation::Invalid(msg.into())),
-        })
+        .with_validator(
+            |input: &str| match discovery::validate_config_file_name(input) {
+                Ok(()) => Ok(Validation::Valid),
+                Err(err) => Ok(Validation::Invalid(err.to_string().into())),
+            },
+        )
         .prompt()
         .context("config file name prompt cancelled")?;
 
     let trimmed = raw.trim().to_owned();
-    if let Err(msg) = validate_config_file_name(&trimmed) {
-        bail!("{msg}");
+    if let Err(err) = discovery::validate_config_file_name(&trimmed) {
+        bail!("{err}");
     }
     Ok(trimmed)
 }
@@ -236,7 +235,7 @@ fn should_update_gitignore(
     location: SaveLocation,
     file_name: &str,
 ) -> Result<bool> {
-    if location != SaveLocation::Project || !is_secret_config_file(file_name) {
+    if location != SaveLocation::Project || !discovery::is_secret_config_file(file_name) {
         return Ok(false);
     }
 

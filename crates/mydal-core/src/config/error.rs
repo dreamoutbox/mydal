@@ -9,6 +9,18 @@ pub enum ConfigError {
     #[error("invalid storage name '{name}': {reason}")]
     InvalidStorageName { name: String, reason: &'static str },
 
+    #[error("invalid config file name '{file_name}': {reason}")]
+    InvalidConfigFileName {
+        file_name: String,
+        reason: &'static str,
+    },
+
+    #[error("invalid config field '{field}': {reason}")]
+    InvalidField {
+        field: &'static str,
+        reason: &'static str,
+    },
+
     #[error("failed to read config directory '{path}': {source}")]
     ReadDir { path: PathBuf, source: io::Error },
 

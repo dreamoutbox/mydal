@@ -27,6 +27,45 @@ fn recognizes_valid_config_file_names() {
     assert!(!discovery::is_config_file_name("mydal..toml"));
     assert!(!discovery::is_config_file_name("other.toml"));
     assert!(!discovery::is_config_file_name("mydal.toml.bak"));
+
+    assert!(!discovery::is_secret_config_file("mydal.toml"));
+    assert!(discovery::is_secret_config_file("mydal.dev.toml"));
+    assert!(!discovery::is_secret_config_file("mydal.example.toml"));
+
+    assert!(discovery::validate_config_file_name("mydal.toml").is_ok());
+    assert!(discovery::validate_config_file_name("mydal.dev.toml").is_ok());
+    assert!(discovery::validate_config_file_name("mydal.example.toml").is_err());
+    assert!(discovery::validate_config_file_name("sub/mydal.toml").is_err());
+    assert!(discovery::validate_config_file_name("../mydal.toml").is_err());
+}
+
+#[test]
+fn suggests_default_plus_existing_config_files_in_dir() {
+    let dir = TempDir::new().unwrap();
+    fs::write(dir.path().join("mydal.dev.toml"), "").unwrap();
+    fs::write(dir.path().join("mydal.prod.toml"), "").unwrap();
+    fs::write(dir.path().join("mydal.example.toml"), "").unwrap();
+
+    let suggested = discovery::suggested_file_names(dir.path());
+    assert_eq!(
+        suggested,
+        vec![
+            "mydal.toml".to_owned(),
+            "mydal.dev.toml".to_owned(),
+            "mydal.prod.toml".to_owned(),
+        ]
+    );
+}
+
+#[test]
+fn loads_single_directory_in_isolation() {
+    let dir = TempDir::new().unwrap();
+    let file = dir.path().join("mydal.toml");
+    fs::write(&file, s3_block("isolated", "iso-bucket")).unwrap();
+
+    let reg = StorageRegistry::load_from_dir(dir.path()).unwrap();
+    assert_eq!(reg.len(), 1);
+    assert_eq!(reg.get("isolated").unwrap().source_path, file);
 }
 
 #[test]

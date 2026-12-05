@@ -148,3 +148,50 @@ refresh_token = "old-token"
         other => panic!("expected Dropbox, got {other:?}"),
     }
 }
+
+#[test]
+fn deletes_storage_entry_preserving_comments_and_sibling_storages() {
+    let dir = TempDir::new().unwrap();
+    let path = dir.path().join("mydal.dev.toml");
+    let raw = r#"# Top comment
+[storage.devs3]
+type = "s3"
+bucket = "mydal-dev"
+region = "us-east-1"
+access_key_id = "k"
+secret_access_key = "s"
+
+# Dropbox account
+[storage.mydropbox]
+type = "dropbox"
+app_key = "ak"
+app_secret = "as"
+refresh_token = "rt"
+"#;
+    fs::write(&path, raw).unwrap();
+
+    let missing = StorageName::new("nope").unwrap();
+    assert!(!writer::delete_storage_entry(&path, &missing).unwrap());
+
+    let dbx_name = StorageName::new("mydropbox").unwrap();
+    assert!(writer::delete_storage_entry(&path, &dbx_name).unwrap());
+
+    let updated = fs::read_to_string(&path).unwrap();
+    assert!(updated.contains("# Top comment"));
+    let parsed = ConfigFile::load(&path).unwrap();
+    assert_eq!(parsed.storage.len(), 1);
+    assert!(
+        parsed
+            .storage
+            .contains_key(&StorageName::new("devs3").unwrap())
+    );
+
+    // Deleting the last remaining storage leaves a valid empty config file.
+    let s3_name = StorageName::new("devs3").unwrap();
+    assert!(writer::delete_storage_entry(&path, &s3_name).unwrap());
+    let parsed_empty = ConfigFile::load(&path).unwrap();
+    assert!(parsed_empty.storage.is_empty());
+
+    // Deleting from a non-existent file returns Ok(false).
+    assert!(!writer::delete_storage_entry(&dir.path().join("missing.toml"), &s3_name).unwrap());
+}

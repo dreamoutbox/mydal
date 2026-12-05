@@ -15,6 +15,6 @@ pub use delete_target::DeleteTarget;
 pub use error::OpsError;
 pub use file_ops::{
     check_connectivity, delete_path, download_directory, download_file, download_path, list_files,
-    upload_directory, upload_file, upload_path,
+    upload_directory, upload_file, upload_path, verify_storage_connectivity,
 };
 pub use transfer_summary::TransferSummary;

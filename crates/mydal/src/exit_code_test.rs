@@ -38,6 +38,15 @@ fn maps_errors_to_distinct_exit_codes() {
     .into();
     assert_eq!(AppExitCode::from_error(&ops_err), AppExitCode::Storage);
 
+    let wrapped_missing_token: Error = OpsError::Operator(OperatorError::MissingRefreshToken {
+        storage: "mydropbox".to_owned(),
+    })
+    .into();
+    assert_eq!(
+        AppExitCode::from_error(&wrapped_missing_token),
+        AppExitCode::Auth
+    );
+
     let usage_err = anyhow!("storage 'mys3' is of type 's3'; 'auth' is only supported for Dropbox");
     assert_eq!(AppExitCode::from_error(&usage_err), AppExitCode::Usage);
 }

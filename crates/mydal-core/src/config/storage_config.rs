@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::config::{DropboxConfig, S3Config, StorageKind};
+use crate::config::{ConfigError, DropboxConfig, S3Config, StorageKind};
 
 /// Backend-specific configuration tagged by `type = "s3" | "dropbox"`.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
@@ -17,6 +17,18 @@ impl StorageConfig {
         match self {
             Self::S3(_) => StorageKind::S3,
             Self::Dropbox(_) => StorageKind::Dropbox,
+        }
+    }
+
+    /// Validates required configuration fields for this storage backend.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ConfigError::InvalidField`] if any required field is blank.
+    pub fn validate(&self) -> Result<(), ConfigError> {
+        match self {
+            Self::S3(s3) => s3.validate(),
+            Self::Dropbox(dropbox) => dropbox.validate(),
         }
     }
 }

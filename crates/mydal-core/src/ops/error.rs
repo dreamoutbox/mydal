@@ -3,9 +3,14 @@ use std::path::PathBuf;
 
 use thiserror::Error;
 
+use crate::operator::OperatorError;
+
 /// Errors returned by storage file operations.
 #[derive(Debug, Error)]
 pub enum OpsError {
+    #[error(transparent)]
+    Operator(#[from] OperatorError),
+
     #[error("invalid local path '{path}': {reason}")]
     InvalidLocalPath { path: PathBuf, reason: &'static str },
 
