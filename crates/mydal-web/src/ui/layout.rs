@@ -11,8 +11,8 @@ use crate::ui::FlashMessage;
 #[component]
 pub async fn app_shell(
     cx: &Cx,
-    title: &str,
-    #[default] active_storage: Option<&str>,
+    title: String,
+    #[default] active_storage: Option<String>,
     #[default] flash: Option<FlashMessage>,
     #[default] child: Child<'_>,
 ) -> Result<impl View> {
@@ -75,7 +75,7 @@ pub async fn app_shell(
                                         for item in &storages {
                                             sidebar_storage_item(
                                                 storage: item,
-                                                is_active: active_storage == Some(item.name.as_str()),
+                                                is_active: active_storage.as_deref() == Some(item.name.as_str()),
                                             )
                                         }
                                     </ul>

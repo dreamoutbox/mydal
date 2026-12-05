@@ -37,7 +37,7 @@ pub async fn home_page(cx: &Cx) -> Result<impl View> {
 
     Ok(view! {
         app_shell(
-            title: "Storages",
+            title: "Storages".to_owned(),
             flash: flash,
             <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-slate-800 pb-5">
                 <div>

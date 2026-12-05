@@ -104,15 +104,15 @@ crates/
 
 ---
 
-### Phase 7: Storage Backend Management UI (Create, Edit, Delete, Dropbox OAuth) [STATUS: TODO]
+### Phase 7: Storage Backend Management UI (Create, Edit, Delete, Dropbox OAuth) [STATUS: DONE]
 - Goal: Allow creating, editing, deleting, and authorizing multiple S3 and Dropbox storage backends directly from the web UI.
 - Tasks:
-  - [ ] Build `GET /storages/new` and `POST /storages/new` supporting both S3 (`bucket`, `region`, optional `endpoint`, `access_key_id`, `secret_access_key`) and Dropbox (`app_key`, `app_secret`, optional `refresh_token`), plus target config file selection (`mydal.toml`, existing `mydal.<label>.toml`, or new validated `mydal.<label>.toml`).
-  - [ ] Build `GET /storages/{name}/edit` and `POST /storages/{name}/edit` showing non-secret fields and blank password inputs ("leave blank to keep existing secret") so editing non-secret fields preserves stored secrets safely.
-  - [ ] Build `POST /storages/{name}/delete` with confirmation UI removing `[storage.<name>]` from its source file via `StorageManager::delete_storage`.
-  - [ ] Build `GET /storages/{name}/auth` and `POST /storages/{name}/auth` for Dropbox storages: displays the `mydal_core::dropbox::build_authorize_url` link, accepts the pasted authorization code, calls `exchange_authorization_code`, persists the new `refresh_token`, and runs a connectivity check.
-  - [ ] Handle read-only mounted config directories (`:ro`) gracefully: show a read-only indicator in the UI and return a clear error banner on config mutation attempts.
-  - [ ] Add unit/handler tests covering S3 & Dropbox create/edit/delete across multiple TOML files, secret preservation on partial edit, invalid config filename rejection, and `:ro` config directory handling.
+  - [x] Build `GET /storages/new` and `POST /storages/new` supporting both S3 (`bucket`, `region`, optional `endpoint`, `access_key_id`, `secret_access_key`) and Dropbox (`app_key`, `app_secret`, optional `refresh_token`), plus target config file selection (`mydal.toml`, existing `mydal.<label>.toml`, or new validated `mydal.<label>.toml`).
+  - [x] Build `GET /storages/{name}/edit` and `POST /storages/{name}/edit` showing non-secret fields and blank password inputs ("leave blank to keep existing secret") so editing non-secret fields preserves stored secrets safely.
+  - [x] Build `POST /storages/{name}/delete` with confirmation UI removing `[storage.<name>]` from its source file via `StorageManager::delete_storage`.
+  - [x] Build `GET /storages/{name}/auth` and `POST /storages/{name}/auth` for Dropbox storages: displays the `mydal_core::dropbox::build_authorize_url` link, accepts the pasted authorization code, calls `exchange_authorization_code`, persists the new `refresh_token`, and runs a connectivity check.
+  - [x] Handle read-only mounted config directories (`:ro`) gracefully: show a read-only indicator in the UI and return a clear error banner on config mutation attempts.
+  - [x] Add unit/handler tests covering S3 & Dropbox create/edit/delete across multiple TOML files, secret preservation on partial edit, invalid config filename rejection, and `:ro` config directory handling.
 - Done when: Users can manage multiple S3/Dropbox backends across `mydal*.toml` files from the browser, Dropbox OAuth code exchange persists `refresh_token`, `:ro` mounts degrade cleanly, and all tests + clippy pass.
 
 ---
