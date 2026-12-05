@@ -26,6 +26,9 @@ pub enum OpsError {
     #[error("local I/O error for '{path}': {source}")]
     LocalIo { path: PathBuf, source: io::Error },
 
+    #[error("input stream failed while uploading '{path}': {message}")]
+    StreamInput { path: String, message: String },
+
     #[error("storage {operation} failed for '{path}': {source}")]
     Storage {
         operation: &'static str,

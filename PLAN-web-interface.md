@@ -30,15 +30,15 @@ crates/
 
 ---
 
-### Phase 2: Core Rich Listing & Streaming I/O (`mydal-core`) [STATUS: TODO]
+### Phase 2: Core Rich Listing & Streaming I/O (`mydal-core`) [STATUS: DONE]
 - Goal: Add structured directory metadata and disk-free streaming upload/download primitives to `mydal-core::ops` for web and future non-CLI consumers.
 - Tasks:
-  - [ ] Add `RemoteEntry` (`crates/mydal-core/src/ops/remote_entry.rs`) containing `path`, `name`, `is_dir`, `size: Option<u64>`, `last_modified`, and `content_type: Option<String>`.
-  - [ ] Add `ops::list_entries(op, remote, recursive) -> Result<Vec<RemoteEntry>, OpsError>` (preserving the existing `opendal-service-dropbox` level-by-level traversal workaround) and delegate `ops::list_files` to it so listing logic lives in one place.
-  - [ ] Add `ops::stat_entry(op, remote) -> Result<RemoteEntry, OpsError>` and `ops::create_directory(op, remote) -> Result<(), OpsError>`.
-  - [ ] Add `DownloadStream` (`crates/mydal-core/src/ops/download_stream.rs`) and `ops::open_download_stream(op, remote) -> Result<DownloadStream, OpsError>` returning entry metadata plus an async byte stream without writing to local disk.
-  - [ ] Add `ops::upload_stream(op, remote, stream) -> Result<u64, OpsError>` streaming chunks directly into `op.writer(&remote_path)` (verifying OpenDAL's S3 multipart chunk buffering supports uploads up to 10 GiB without exceeding S3's 10,000-part limit or buffering the full file in RAM) with abort-on-error and `close()`, returning bytes written.
-  - [ ] Add unit tests in `crates/mydal-core/src/ops/file_ops_test.rs` and `paths_test.rs`, plus RustFS integration coverage in `crates/mydal/tests/s3_rustfs.rs` (under `rustfs-tests`) for `list_entries`, `stat_entry`, `create_directory`, `upload_stream`, and `open_download_stream`.
+  - [x] Add `RemoteEntry` (`crates/mydal-core/src/ops/remote_entry.rs`) containing `path`, `name`, `is_dir`, `size: Option<u64>`, `last_modified`, and `content_type: Option<String>`.
+  - [x] Add `ops::list_entries(op, remote, recursive) -> Result<Vec<RemoteEntry>, OpsError>` (preserving the existing `opendal-service-dropbox` level-by-level traversal workaround) and delegate `ops::list_files` to it so listing logic lives in one place.
+  - [x] Add `ops::stat_entry(op, remote) -> Result<RemoteEntry, OpsError>` and `ops::create_directory(op, remote) -> Result<(), OpsError>`.
+  - [x] Add `DownloadStream` (`crates/mydal-core/src/ops/download_stream.rs`) and `ops::open_download_stream(op, remote) -> Result<DownloadStream, OpsError>` returning entry metadata plus an async byte stream without writing to local disk.
+  - [x] Add `ops::upload_stream(op, remote, stream) -> Result<u64, OpsError>` streaming chunks directly into `op.writer(&remote_path)` (verifying OpenDAL's S3 multipart chunk buffering supports uploads up to 10 GiB without exceeding S3's 10,000-part limit or buffering the full file in RAM) with abort-on-error and `close()`, returning bytes written.
+  - [x] Add unit tests in `crates/mydal-core/src/ops/file_ops_test.rs` and `paths_test.rs`, plus RustFS integration coverage in `crates/mydal/tests/s3_rustfs.rs` (under `rustfs-tests`) for `list_entries`, `stat_entry`, `create_directory`, `upload_stream`, and `open_download_stream`.
 - Done when: All existing disk-based CLI ops keep their exact signatures and behavior, and `cargo fmt`, `cargo clippy --all-targets --all-features -- -D warnings`, `cargo nextest run --test-threads 1 --fail-fast` (and RustFS integration tests) pass.
 
 ---

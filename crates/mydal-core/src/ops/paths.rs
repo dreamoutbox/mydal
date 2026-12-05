@@ -249,3 +249,43 @@ pub fn join_listed_child(parent_prefix: &str, child_name: &str) -> String {
         format!("{parent_prefix}{trimmed_child}")
     }
 }
+
+/// Normalizes a remote directory path for creation, ensuring a trailing `/` and
+/// rejecting empty, root (`"/"`), or traversal (`".."`) paths.
+///
+/// # Errors
+///
+/// Returns [`OpsError::InvalidRemotePath`] if `remote` is empty, refers to root,
+/// or contains `".."` or backslashes.
+pub fn normalize_directory_path(remote: &str) -> Result<String, OpsError> {
+    let trimmed = remote.trim_matches('/');
+    if trimmed.is_empty() {
+        return Err(OpsError::InvalidRemotePath {
+            path: remote.to_owned(),
+            reason: "directory path must not be empty or root",
+        });
+    }
+
+    let mut segments = Vec::new();
+    for segment in trimmed.split('/') {
+        if segment.is_empty() || segment == "." {
+            continue;
+        }
+        if segment == ".." || segment.contains('\\') {
+            return Err(OpsError::InvalidRemotePath {
+                path: remote.to_owned(),
+                reason: "directory path contains unsafe traversal segment",
+            });
+        }
+        segments.push(segment);
+    }
+
+    if segments.is_empty() {
+        return Err(OpsError::InvalidRemotePath {
+            path: remote.to_owned(),
+            reason: "directory path has no valid segments",
+        });
+    }
+
+    Ok(format!("{}/", segments.join("/")))
+}

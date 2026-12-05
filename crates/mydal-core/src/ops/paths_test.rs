@@ -128,3 +128,22 @@ fn joins_listed_child_names_with_parent_prefix() {
     assert_eq!(paths::join_listed_child("", "root.txt"), "root.txt");
     assert_eq!(paths::join_listed_child("mydir/", "mydir/"), "mydir/mydir/");
 }
+
+#[test]
+fn normalizes_directory_paths_and_rejects_root_or_traversal() {
+    assert_eq!(paths::normalize_directory_path("/docs").unwrap(), "docs/");
+    assert_eq!(
+        paths::normalize_directory_path("/docs/2026/").unwrap(),
+        "docs/2026/"
+    );
+    assert_eq!(
+        paths::normalize_directory_path("nested/sub").unwrap(),
+        "nested/sub/"
+    );
+
+    assert!(paths::normalize_directory_path("").is_err());
+    assert!(paths::normalize_directory_path("/").is_err());
+    assert!(paths::normalize_directory_path("///").is_err());
+    assert!(paths::normalize_directory_path("docs/../secret").is_err());
+    assert!(paths::normalize_directory_path(r"docs\sub").is_err());
+}

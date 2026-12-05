@@ -5,7 +5,11 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 
+[features]
+rustfs-tests = []
+
 [dependencies]
+bytes.workspace = true
 dirs.workspace = true
 futures.workspace = true
 opendal.workspace = true
@@ -19,6 +23,7 @@ toml_edit.workspace = true
 tracing.workspace = true
 
 [dev-dependencies]
+opendal = { version = "=0.59.5", default-features = false, features = ["services-memory"] }
 tempfile.workspace = true
 
 [lints]

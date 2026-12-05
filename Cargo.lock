@@ -1339,6 +1339,7 @@ dependencies = [
 name = "mydal-core"
 version = "0.2.0"
 dependencies = [
+ "bytes",
  "dirs",
  "futures",
  "opendal",

@@ -1,6 +1,9 @@
+use std::fmt;
 use std::path::{Path, PathBuf};
 
-use futures::TryStreamExt;
+use bytes::Bytes;
+use futures::stream::{self, Stream};
+use futures::{StreamExt, TryStreamExt};
 use opendal::{ErrorKind, Operator};
 use tokio::fs::{self, File};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -9,10 +12,16 @@ use tracing::Instrument;
 use crate::config::{StorageConfig, StorageName};
 use crate::operator::build_operator;
 use crate::ops::paths;
-use crate::ops::{DeleteTarget, OpsError, TransferSummary};
+use crate::ops::{DeleteTarget, DownloadStream, OpsError, RemoteEntry, TransferSummary};
 
-/// Streaming transfer chunk size (256 KiB).
+/// Streaming transfer chunk size (256 KiB) for local file reads.
 const TRANSFER_CHUNK_SIZE: usize = 256 * 1024;
+
+/// Multipart upload chunk buffer size (8 MiB) for streaming uploads.
+///
+/// Supports uploads up to ~80 GiB on S3 under the 10,000-part limit while
+/// keeping per-upload memory overhead bounded.
+const MULTIPART_UPLOAD_CHUNK_SIZE: usize = 8 * 1024 * 1024;
 
 fn storage_err(
     operation: &'static str,
@@ -60,6 +69,29 @@ pub async fn verify_storage_connectivity(
     check_connectivity(&op).await
 }
 
+/// Lists entries under `remote` with metadata (directories ending in `/`),
+/// sorted lexicographically by path.
+///
+/// # Errors
+///
+/// Returns [`OpsError::Storage`] if OpenDAL fails to list the remote prefix.
+pub async fn list_entries(
+    op: &Operator,
+    remote: &str,
+    recursive: bool,
+) -> Result<Vec<RemoteEntry>, OpsError> {
+    let prefix = paths::normalize_list_prefix(remote);
+    let span = tracing::info_span!("list_entries", %prefix, recursive);
+
+    async move {
+        let results = list_remote_entry_items(op, &prefix, recursive, false, "list").await?;
+        tracing::debug!(count = results.len(), "listed entries");
+        Ok(results)
+    }
+    .instrument(span)
+    .await
+}
+
 /// Lists entries under `remote` (one path per item, directories ending in `/`).
 ///
 /// # Errors
@@ -70,13 +102,187 @@ pub async fn list_files(
     remote: &str,
     recursive: bool,
 ) -> Result<Vec<String>, OpsError> {
-    let prefix = paths::normalize_list_prefix(remote);
-    let span = tracing::info_span!("list_files", %prefix, recursive);
+    let entries = list_entries(op, remote, recursive).await?;
+    Ok(entries.into_iter().map(|entry| entry.path).collect())
+}
+
+/// Returns metadata for a single remote object or directory path.
+///
+/// # Errors
+///
+/// Returns [`OpsError::InvalidRemotePath`] if `remote` is empty,
+/// [`OpsError::RemoteNotFound`] if the path does not exist, or
+/// [`OpsError::Storage`] on backend failure.
+pub async fn stat_entry(op: &Operator, remote: &str) -> Result<RemoteEntry, OpsError> {
+    let normalized = if remote.ends_with('/') {
+        paths::normalize_list_prefix(remote)
+    } else {
+        paths::normalize_remote_object_path(remote)?
+    };
+    let span = tracing::info_span!("stat_entry", path = %normalized);
 
     async move {
-        let results = list_remote_entries(op, &prefix, recursive, false, "list").await?;
-        tracing::debug!(count = results.len(), "listed entries");
-        Ok(results)
+        let meta = op.stat(&normalized).await.map_err(|source| {
+            if source.kind() == ErrorKind::NotFound {
+                OpsError::RemoteNotFound {
+                    path: normalized.clone(),
+                }
+            } else {
+                storage_err("stat", &normalized, source)
+            }
+        })?;
+        Ok(RemoteEntry::from_metadata(normalized, &meta))
+    }
+    .instrument(span)
+    .await
+}
+
+/// Creates a remote directory marker at `remote` (refusing empty or root `/`).
+///
+/// # Errors
+///
+/// Returns [`OpsError::InvalidRemotePath`] for invalid/root paths or
+/// [`OpsError::Storage`] if OpenDAL fails to create the directory.
+pub async fn create_directory(op: &Operator, remote: &str) -> Result<(), OpsError> {
+    let dir_path = paths::normalize_directory_path(remote)?;
+    let span = tracing::info_span!("create_directory", path = %dir_path);
+
+    async move {
+        op.create_dir(&dir_path)
+            .await
+            .map_err(|source| storage_err("create_dir", &dir_path, source))?;
+        tracing::debug!("directory created");
+        Ok(())
+    }
+    .instrument(span)
+    .await
+}
+
+/// Streams chunks from `input` directly into a remote object at `remote`,
+/// overwriting any existing object and returning the total number of bytes
+/// written.
+///
+/// Configures OpenDAL's multipart chunk buffer (`8 MiB`) on backends that
+/// support multipart uploads so large uploads (up to 10 GiB+) stay within S3's
+/// part-count limits and bounded memory.
+///
+/// # Errors
+///
+/// Returns [`OpsError::InvalidRemotePath`] if `remote` is invalid,
+/// [`OpsError::StreamInput`] if `input` yields an error (after best-effort
+/// writer abort), or [`OpsError::Storage`] if writing or committing fails.
+pub async fn upload_stream<S, E>(op: &Operator, remote: &str, input: S) -> Result<u64, OpsError>
+where
+    S: Stream<Item = Result<Bytes, E>> + Send,
+    E: fmt::Display,
+{
+    let remote_path = paths::normalize_remote_object_path(remote)?;
+    let span = tracing::info_span!("upload_stream", remote = %remote_path);
+
+    async move {
+        let mut writer = if op.info().capability().write_can_multi {
+            op.writer_with(&remote_path)
+                .chunk(MULTIPART_UPLOAD_CHUNK_SIZE)
+                .await
+        } else {
+            op.writer(&remote_path).await
+        }
+        .map_err(|source| storage_err("upload", &remote_path, source))?;
+
+        futures::pin_mut!(input);
+        let mut total_bytes: u64 = 0;
+
+        while let Some(item) = input.next().await {
+            let chunk = match item {
+                Ok(bytes) => bytes,
+                Err(err) => {
+                    // Best-effort abort of incomplete upload when upstream stream fails.
+                    let _ = writer.abort().await;
+                    return Err(OpsError::StreamInput {
+                        path: remote_path,
+                        message: err.to_string(),
+                    });
+                }
+            };
+            if chunk.is_empty() {
+                continue;
+            }
+            let chunk_len = chunk.len() as u64;
+            if let Err(source) = writer.write(chunk).await {
+                // Best-effort abort before returning the storage write error.
+                let _ = writer.abort().await;
+                return Err(storage_err("upload", remote_path, source));
+            }
+            total_bytes += chunk_len;
+        }
+
+        writer
+            .close()
+            .await
+            .map_err(|source| storage_err("upload", &remote_path, source))?;
+
+        tracing::debug!(bytes = total_bytes, "stream upload complete");
+        Ok(total_bytes)
+    }
+    .instrument(span)
+    .await
+}
+
+/// Opens a remote file for streaming download without writing to local disk,
+/// returning its [`RemoteEntry`] metadata and an async chunk stream.
+///
+/// # Errors
+///
+/// Returns [`OpsError::InvalidRemotePath`] if `remote` is invalid or points to
+/// a directory, [`OpsError::RemoteNotFound`] if the object does not exist, or
+/// [`OpsError::Storage`] on backend failure.
+pub async fn open_download_stream(op: &Operator, remote: &str) -> Result<DownloadStream, OpsError> {
+    let remote_path = paths::normalize_remote_object_path(remote)?;
+    let span = tracing::info_span!("open_download_stream", remote = %remote_path);
+
+    async move {
+        let meta = op.stat(&remote_path).await.map_err(|source| {
+            if source.kind() == ErrorKind::NotFound {
+                OpsError::RemoteNotFound {
+                    path: remote_path.clone(),
+                }
+            } else {
+                storage_err("download", &remote_path, source)
+            }
+        })?;
+
+        if meta.is_dir() {
+            return Err(OpsError::InvalidRemotePath {
+                path: remote_path,
+                reason: "expected a file path, not a directory",
+            });
+        }
+
+        let entry = RemoteEntry::from_metadata(remote_path.clone(), &meta);
+        let reader = op
+            .reader(&remote_path)
+            .await
+            .map_err(|source| storage_err("download", &remote_path, source))?;
+
+        let raw_stream = reader
+            .into_stream(..)
+            .await
+            .map_err(|source| storage_err("download", &remote_path, source))?;
+
+        let path_for_err = remote_path;
+        let byte_stream = raw_stream
+            .map_err(move |source| storage_err("download", path_for_err.clone(), source))
+            .map(|buf_result| match buf_result {
+                Ok(buf) => stream::iter(Iterator::map(buf.into_iter(), Ok)).boxed(),
+                Err(err) => stream::once(async move { Err(err) }).boxed(),
+            })
+            .flatten()
+            .boxed();
+
+        Ok(DownloadStream {
+            entry,
+            stream: byte_stream,
+        })
     }
     .instrument(span)
     .await
@@ -511,21 +717,22 @@ async fn download_directory_entries(
 }
 
 async fn list_remote_files_recursive(op: &Operator, prefix: &str) -> Result<Vec<String>, OpsError> {
-    list_remote_entries(op, prefix, true, true, "download").await
+    let entries = list_remote_entry_items(op, prefix, true, true, "download").await?;
+    Ok(entries.into_iter().map(|entry| entry.path).collect())
 }
 
 /// Lists remote entries under `prefix`, working around `opendal-service-dropbox`
 /// returning bare basenames (`entry.name`) instead of full paths by traversing
 /// directories level-by-level when the backend scheme is `"dropbox"`.
-async fn list_remote_entries(
+async fn list_remote_entry_items(
     op: &Operator,
     prefix: &str,
     recursive: bool,
     files_only: bool,
     operation: &'static str,
-) -> Result<Vec<String>, OpsError> {
+) -> Result<Vec<RemoteEntry>, OpsError> {
     if op.info().scheme() == "dropbox" {
-        return list_dropbox_entries(op, prefix, recursive, files_only, operation).await;
+        return list_dropbox_entry_items(op, prefix, recursive, files_only, operation).await;
     }
 
     let mut lister = op
@@ -544,31 +751,25 @@ async fn list_remote_entries(
         if entry_path.is_empty() || entry_path == prefix {
             continue;
         }
-        let is_dir = entry.metadata().is_dir() || entry_path.ends_with('/');
-        if is_dir {
-            if !files_only {
-                if entry_path.ends_with('/') {
-                    results.push(entry_path.to_owned());
-                } else {
-                    results.push(format!("{entry_path}/"));
-                }
-            }
-        } else {
-            results.push(entry_path.to_owned());
+        let meta = entry.metadata();
+        let is_dir = meta.is_dir() || entry_path.ends_with('/');
+        if is_dir && files_only {
+            continue;
         }
+        results.push(RemoteEntry::from_metadata(entry_path.to_owned(), meta));
     }
 
-    results.sort();
+    results.sort_by(|a, b| a.path.cmp(&b.path));
     Ok(results)
 }
 
-async fn list_dropbox_entries(
+async fn list_dropbox_entry_items(
     op: &Operator,
     prefix: &str,
     recursive: bool,
     files_only: bool,
     operation: &'static str,
-) -> Result<Vec<String>, OpsError> {
+) -> Result<Vec<RemoteEntry>, OpsError> {
     let mut stack = vec![prefix.to_owned()];
     let mut results = Vec::new();
 
@@ -589,7 +790,8 @@ async fn list_dropbox_entries(
                 continue;
             }
 
-            let is_dir = entry.metadata().is_dir() || raw_name.ends_with('/');
+            let meta = entry.metadata();
+            let is_dir = meta.is_dir() || raw_name.ends_with('/');
             let mut full_path = paths::join_listed_child(&current_dir, raw_name);
             if is_dir && !full_path.ends_with('/') {
                 full_path.push('/');
@@ -599,19 +801,19 @@ async fn list_dropbox_entries(
                 if recursive && !files_only {
                     // Needed in both the traversal stack and the returned listing.
                     stack.push(full_path.clone());
-                    results.push(full_path);
+                    results.push(RemoteEntry::from_metadata(full_path, meta));
                 } else if recursive {
                     stack.push(full_path);
                 } else if !files_only {
-                    results.push(full_path);
+                    results.push(RemoteEntry::from_metadata(full_path, meta));
                 }
             } else {
-                results.push(full_path);
+                results.push(RemoteEntry::from_metadata(full_path, meta));
             }
         }
     }
 
-    results.sort();
+    results.sort_by(|a, b| a.path.cmp(&b.path));
     Ok(results)
 }
 

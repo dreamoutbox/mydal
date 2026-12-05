@@ -10,7 +10,7 @@ name = "mydal"
 path = "src/main.rs"
 
 [features]
-rustfs-tests = []
+rustfs-tests = ["mydal-core/rustfs-tests"]
 
 [dependencies]
 anyhow.workspace = true
