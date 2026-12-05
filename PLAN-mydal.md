@@ -97,14 +97,14 @@ docs/manual-testing-dropbox.md
 - Done when: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo build`,
   `cargo nextest run --test-threads 1 --fail-fast` all succeed on stable.
 
-### Phase 2: CI workflow [STATUS: TODO]
+### Phase 2: CI workflow [STATUS: DONE]
 - Goal: Every push/PR is checked automatically.
 - Tasks:
-  - [ ] `.github/workflows/ci.yml` on `push` + `pull_request`: checkout, stable toolchain,
+  - [x] `.github/workflows/ci.yml` on `push` + `pull_request`: checkout, stable toolchain,
         rust cache, `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`,
         `cargo nextest run --test-threads 1 --fail-fast` (via `taiki-e/install-action`).
-  - [ ] Matrix: ubuntu, macos, windows for the unit test job.
-  - [ ] Each `run:` step is a single command (multi-command logic goes in `scripts/`).
+  - [x] Matrix: ubuntu, macos, windows for the unit test job.
+  - [x] Each `run:` step is a single command (multi-command logic goes in `scripts/`).
 - Done when: workflow is green on the scaffold commit.
 
 ### Phase 3: Dev S3 via docker compose [STATUS: TODO]
