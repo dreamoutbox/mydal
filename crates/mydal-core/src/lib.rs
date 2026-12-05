@@ -3,6 +3,7 @@
 
 pub mod config;
 pub mod dropbox;
+pub mod manager;
 pub mod operator;
 pub mod ops;
 

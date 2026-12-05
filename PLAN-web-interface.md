@@ -43,19 +43,19 @@ crates/
 
 ---
 
-### Phase 3: Core `StorageManager` Multi-Storage Service (`mydal-core`) [STATUS: TODO]
+### Phase 3: Core `StorageManager` Multi-Storage Service (`mydal-core`) [STATUS: DONE]
 - Goal: Provide a reusable, thread-safe `StorageManager` in `mydal-core` for long-lived multi-storage applications (`mydal-web` and future extension crates).
 - Tasks:
-  - [ ] Create `crates/mydal-core/src/manager/` (`mod.rs`, `storage_manager.rs`, `storage_manager_options.rs`, `error.rs`, `storage_manager_test.rs`).
-  - [ ] Implement `StorageManager` managing a `config_dir` (and optional `include_global: bool`, defaulting to `false`) with an internal `RwLock<StorageRegistry>` snapshot.
-  - [ ] Support explicit `reload()` (to pick up external changes in a mounted config dir), `list_storages() -> Vec<RedactedStorageSummary>`, `get_storage(&StorageName)`, `config_files()`, `operator(&StorageName)`, and `check_connectivity(&StorageName)`.
-  - [ ] Support config mutations with automatic reload and strict path validation (target filename must pass `discovery::validate_config_file_name` and live directly under `config_dir`):
+  - [x] Create `crates/mydal-core/src/manager/` (`mod.rs`, `storage_manager.rs`, `storage_manager_options.rs`, `error.rs`, `storage_manager_test.rs`).
+  - [x] Implement `StorageManager` managing a `config_dir` (and optional `include_global: bool`, defaulting to `false`) with an internal `RwLock<StorageRegistry>` snapshot.
+  - [x] Support explicit `reload()` (to pick up external changes in a mounted config dir), `list_storages() -> Vec<RedactedStorageSummary>`, `get_storage(&StorageName)`, `config_files()`, `operator(&StorageName)`, and `check_connectivity(&StorageName)`.
+  - [x] Support config mutations with automatic reload and strict path validation (target filename must pass `discovery::validate_config_file_name` and live directly under `config_dir`):
     - `upsert_storage(file_name, name, config)` (rejecting duplicate storage names across different files in `config_dir`)
     - `update_storage(name, updated_config)` (preserving existing secrets when callers indicate unchanged credentials)
     - `delete_storage(name)`
     - `update_dropbox_refresh_token(name, refresh_token)`
-  - [ ] Detect and report read-only config directories via a dedicated `ManagerError::ReadOnlyConfigDir` variant so callers can render clear UX when `/config` is mounted `:ro`.
-  - [ ] Add unit tests in `storage_manager_test.rs` covering multi-file load/reload, upsert/edit/delete, duplicate-name rejection, path-traversal filename rejection, and read-only directory handling.
+  - [x] Detect and report read-only config directories via a dedicated `ManagerError::ReadOnlyConfigDir` variant so callers can render clear UX when `/config` is mounted `:ro`.
+  - [x] Add unit tests in `storage_manager_test.rs` covering multi-file load/reload, upsert/edit/delete, duplicate-name rejection, path-traversal filename rejection, and read-only directory handling.
 - Done when: `cargo fmt`, `cargo clippy --all-targets -- -D warnings`, and `cargo nextest run --test-threads 1 --fail-fast` pass with full coverage of `StorageManager`.
 
 ---
