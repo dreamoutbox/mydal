@@ -156,18 +156,18 @@ docs/manual-testing-dropbox.md
   - [x] Unit tests: operators build for valid configs (no network).
 - Done when: unit tests pass; manual `Operator::check()` against RustFS succeeds.
 
-### Phase 7: CLI skeleton with dynamic storage dispatch [STATUS: TODO]
+### Phase 7: CLI skeleton with dynamic storage dispatch [STATUS: DONE]
 - Goal: `mydal <storage> <action> ...` parses and routes.
 - Tasks:
-  - [ ] clap derive: top-level `Init` + `#[command(external_subcommand)]` capturing
+  - [x] clap derive: top-level `Init` + `#[command(external_subcommand)]` capturing
         `<storage> <args...>`, re-parsed into `StorageAction`:
         `List { path, recursive }`, `Upload { local, remote }`, `Download { remote, local, force }`,
         `Delete { remote, force }`, `Auth` (Dropbox only).
-  - [ ] Global `--config-dir <path>`.
-  - [ ] Unknown storage: error listing available names + source files. `auth` on a non-Dropbox
+  - [x] Global `--config-dir <path>`.
+  - [x] Unknown storage: error listing available names + source files. `auth` on a non-Dropbox
         storage: clear error.
-  - [ ] Actions stubbed ("not implemented") so the phase ships.
-  - [ ] Parsing tests per action, unknown storage, reserved names, `auth` on S3.
+  - [x] Actions stubbed ("not implemented") so the phase ships.
+  - [x] Parsing tests per action, unknown storage, reserved names, `auth` on S3.
 - Done when: tests pass; `mydal nosuch upload a b` prints a helpful error, non-zero exit.
 
 ### Phase 8: File operations (list / upload / download / delete) [STATUS: TODO]
