@@ -11,6 +11,7 @@ rust-version = "1.91"
 anyhow = "1.0"
 clap = { version = "4.6", features = ["derive"] }
 dirs = "7.0"
+futures = "0.3"
 mydal-core = { path = "crates/mydal-core" }
 opendal = { version = "=0.59.5", default-features = false, features = [
     "services-s3",
@@ -22,6 +23,7 @@ opendal = { version = "=0.59.5", default-features = false, features = [
 serde = { version = "1.0", features = ["derive"] }
 tempfile = "3.27"
 thiserror = "2.0"
+tokio = { version = "1.54", features = ["rt-multi-thread", "macros", "fs", "io-util"] }
 toml = "1.2"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }

@@ -45,3 +45,25 @@ jobs:
 
       - name: Run unit tests
         run: cargo nextest run --test-threads 1 --fail-fast
+
+  rustfs-integration:
+    name: Integration Tests (RustFS)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - uses: taiki-e/install-action@nextest
+
+      - name: Start RustFS and initialize dev bucket
+        run: docker compose up -d --wait
+
+      - name: Run RustFS integration tests
+        run: cargo nextest run --test-threads 1 --fail-fast --features rustfs-tests
+
+      - name: Tear down RustFS
+        if: always()
+        run: docker compose down -v

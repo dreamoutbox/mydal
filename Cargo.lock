@@ -1146,6 +1146,7 @@ dependencies = [
  "clap",
  "mydal-core",
  "tempfile",
+ "tokio",
  "tracing",
  "tracing-subscriber",
 ]
@@ -1155,10 +1156,12 @@ name = "mydal-core"
 version = "0.1.0"
 dependencies = [
  "dirs",
+ "futures",
  "opendal",
  "serde",
  "tempfile",
  "thiserror",
+ "tokio",
  "toml",
  "tracing",
 ]

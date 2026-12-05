@@ -170,21 +170,21 @@ docs/manual-testing-dropbox.md
   - [x] Parsing tests per action, unknown storage, reserved names, `auth` on S3.
 - Done when: tests pass; `mydal nosuch upload a b` prints a helpful error, non-zero exit.
 
-### Phase 8: File operations (list / upload / download / delete) [STATUS: TODO]
+### Phase 8: File operations (list / upload / download / delete) [STATUS: DONE]
 - Goal: Real file CRUD against S3 and Dropbox.
 - Tasks:
-  - [ ] `list [path]` (default `/`): one entry per line, directories with trailing `/`;
+  - [x] `list [path]` (default `/`): one entry per line, directories with trailing `/`;
         `--recursive` walks the tree.
-  - [ ] `upload`: stream local file via `Operator::writer` (no full-file buffering). Remote path
+  - [x] `upload`: stream local file via `Operator::writer` (no full-file buffering). Remote path
         ending in `/` -> append local file name. Overwrites (covers "update").
-  - [ ] `download`: stream via `Operator::reader`. Existing local directory -> append remote file
+  - [x] `download`: stream via `Operator::reader`. Existing local directory -> append remote file
         name. Refuse to overwrite an existing local file unless `--force`.
-  - [ ] `delete`: `stat` first, error on NotFound unless `--force`.
-  - [ ] Shared path-join helpers in one module, unit-tested.
-  - [ ] `tracing` span per operation; concise success line on stdout.
-  - [ ] Integration tests `crates/mydal/tests/s3_rustfs.rs` behind cargo feature `rustfs-tests`:
+  - [x] `delete`: `stat` first, error on NotFound unless `--force`.
+  - [x] Shared path-join helpers in one module, unit-tested.
+  - [x] `tracing` span per operation; concise success line on stdout.
+  - [x] Integration tests `crates/mydal/tests/s3_rustfs.rs` behind cargo feature `rustfs-tests`:
         upload -> list shows it -> download -> byte compare -> delete -> list no longer shows it.
-  - [ ] CI: add a job that runs `docker compose up -d --wait` then nextest with `--features rustfs-tests`.
+  - [x] CI: add a job that runs `docker compose up -d --wait` then nextest with `--features rustfs-tests`.
 - Done when: integration tests pass locally and in CI.
 
 ### Phase 9: `mydal init` wizard [STATUS: TODO]

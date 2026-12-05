@@ -8,10 +8,14 @@ rust-version.workspace = true
 name = "mydal"
 path = "src/main.rs"
 
+[features]
+rustfs-tests = []
+
 [dependencies]
 anyhow.workspace = true
 clap.workspace = true
 mydal-core.workspace = true
+tokio.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
 

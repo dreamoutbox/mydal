@@ -3,6 +3,7 @@
 
 pub mod config;
 pub mod operator;
+pub mod ops;
 
 pub use opendal::Operator;
 

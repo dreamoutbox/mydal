@@ -7,13 +7,17 @@ use std::env;
 use anyhow::{Context, Result, bail};
 use clap::{CommandFactory, FromArgMatches};
 use mydal_core::config::StorageRegistry;
+use mydal_core::operator::build_operator;
+use mydal_core::ops;
 use tracing_subscriber::EnvFilter;
 
 use crate::cli::{
-    Cli, ResolvedDispatch, TopLevelCommand, format_available_storages, resolve_dispatch,
+    Cli, ResolvedDispatch, StorageAction, TopLevelCommand, format_available_storages,
+    resolve_dispatch,
 };
 
-fn main() -> Result<()> {
+#[tokio::main]
+async fn main() -> Result<()> {
     tracing_subscriber::fmt()
         .with_env_filter(EnvFilter::from_default_env())
         .init();
@@ -44,21 +48,76 @@ fn main() -> Result<()> {
                     return Err(err);
                 }
             };
-            run_storage_action(&dispatch)
+            run_storage_action(&dispatch).await
         }
     }
 }
 
-fn run_storage_action(dispatch: &ResolvedDispatch) -> Result<()> {
+async fn run_storage_action(dispatch: &ResolvedDispatch) -> Result<()> {
     tracing::debug!(
         storage = %dispatch.name,
         source = %dispatch.storage.source_path.display(),
         action = ?dispatch.action,
         "dispatching storage action"
     );
-    bail!(
-        "action '{:?}' on storage '{}' is not implemented yet",
-        dispatch.action,
-        dispatch.name
-    )
+
+    if matches!(dispatch.action, StorageAction::Auth) {
+        bail!("'mydal {} auth' is not implemented yet", dispatch.name);
+    }
+
+    let op = build_operator(&dispatch.name, &dispatch.storage.config)?;
+
+    match &dispatch.action {
+        StorageAction::List { path, recursive } => {
+            let entries = ops::list_files(&op, path, *recursive).await?;
+            for entry in entries {
+                println!("{entry}");
+            }
+            Ok(())
+        }
+        StorageAction::Upload { local, remote } => {
+            let summary = ops::upload_file(&op, local, remote).await?;
+            println!(
+                "Uploaded {} bytes: {} -> {}:{}",
+                summary.bytes,
+                summary.local_path.display(),
+                dispatch.name,
+                summary.remote_path
+            );
+            Ok(())
+        }
+        StorageAction::Download {
+            remote,
+            local,
+            force,
+        } => {
+            let summary = ops::download_file(&op, remote, local, *force).await?;
+            println!(
+                "Downloaded {} bytes: {}:{} -> {}",
+                summary.bytes,
+                dispatch.name,
+                summary.remote_path,
+                summary.local_path.display()
+            );
+            Ok(())
+        }
+        StorageAction::Delete { remote, force } => {
+            let deleted = ops::delete_file(&op, remote, *force).await?;
+            if deleted {
+                println!(
+                    "Deleted {}:{}",
+                    dispatch.name,
+                    remote.trim_start_matches('/')
+                );
+            } else {
+                println!(
+                    "Skipped {}:{} (not found)",
+                    dispatch.name,
+                    remote.trim_start_matches('/')
+                );
+            }
+            Ok(())
+        }
+        StorageAction::Auth => unreachable!("handled above before operator initialization"),
+    }
 }
