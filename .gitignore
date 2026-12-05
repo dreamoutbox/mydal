@@ -1,4 +1,5 @@
 /target
+/dist
 mydal.*.toml
 !mydal.example.toml
 localtest/

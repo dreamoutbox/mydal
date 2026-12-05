@@ -233,17 +233,17 @@ docs/manual-testing-dropbox.md
         checklist.
 - Done when: unit tests pass; manual checklist completed by the user against a real Dropbox app.
 
-### Phase 11: Release workflow [STATUS: TODO]
+### Phase 11: Release workflow [STATUS: DONE]
 - Goal: Pushing a `v*` tag builds binaries and publishes a GitHub Release.
 - Tasks:
-  - [ ] `.github/workflows/release.yml` on `push: tags: ["v*"]`, `permissions: contents: write`.
-  - [ ] Verify tag matches `crates/mydal` version (single command step, fail fast).
-  - [ ] Build matrix (`--release --locked`): `x86_64-unknown-linux-gnu`, `x86_64-unknown-linux-musl`,
+  - [x] `.github/workflows/release.yml` on `push: tags: ["v*"]`, `permissions: contents: write`.
+  - [x] Verify tag matches `crates/mydal` version (single command step, fail fast).
+  - [x] Build matrix (`--release --locked`): `x86_64-unknown-linux-gnu`, `x86_64-unknown-linux-musl`,
         `aarch64-unknown-linux-gnu` (via `cross`), `x86_64-apple-darwin`, `aarch64-apple-darwin`,
         `x86_64-pc-windows-msvc`.
-  - [ ] `scripts/package-release.sh`: archive binary + README + LICENSE as
+  - [x] `scripts/package-release.sh`: archive binary + README + LICENSE as
         `mydal-<version>-<target>.tar.gz` (`.zip` on Windows) and write `.sha256`.
-  - [ ] Final job collects artifacts and creates the release (`softprops/action-gh-release`) with
+  - [x] Final job collects artifacts and creates the release (`softprops/action-gh-release`) with
         auto-generated notes.
 - Done when: pushing a test tag (e.g. `v0.1.0-rc.1`) on a fork produces a release with all
   archives + checksums, and a downloaded binary runs `mydal --help`.
