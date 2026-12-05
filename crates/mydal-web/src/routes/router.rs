@@ -27,5 +27,7 @@ pub fn build_router(state: AppState) -> Router {
         .route(login::login_submit)
         .route(login::logout_submit)
         .page(dashboard::home_page)
+        .route(dashboard::reload_storages)
+        .route(dashboard::check_storage)
         .build()
 }

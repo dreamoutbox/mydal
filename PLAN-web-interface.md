@@ -92,14 +92,14 @@ crates/
 
 ---
 
-### Phase 6: Base Layout, Styling & Multi-Storage Dashboard [STATUS: TODO]
+### Phase 6: Base Layout, Styling & Multi-Storage Dashboard [STATUS: DONE]
 - Goal: Build the Topcoat SSR layout shell and storages overview dashboard displaying all backends discovered from the mounted config directory.
 - Tasks:
-  - [ ] Set up styling via Tailwind CDN (`<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>` in the document `<head>`, avoiding any Tailwind CLI download or `build.rs` asset bundling) and build the shared `#[layout]` shell with persistent storage switcher sidebar, active config directory badge, reload button, and logout button.
-  - [ ] Build `GET /` dashboard listing all configured storages from `StorageManager::list_storages()` (showing name, backend kind `s3`/`dropbox`, source TOML filename, non-secret connection details, and empty-state prompt when no storages exist yet).
-  - [ ] Add `POST /storages/{name}/check` connectivity check action using `StorageManager::check_connectivity` with clear inline status feedback (reusing the same core check logic as `mydal <storage> check`).
-  - [ ] Add `POST /storages/reload` action to re-scan `MYDAL_CONFIG_DIR` for externally edited `mydal.toml` / `mydal.<label>.toml` files without restarting the server.
-  - [ ] Add tests verifying dashboard rendering, multi-storage display, connectivity check handling, and asserting that raw secret values never appear in rendered HTML.
+  - [x] Set up styling via Tailwind CDN (`<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>` in the document `<head>`, avoiding any Tailwind CLI download or `build.rs` asset bundling) and build the shared `#[layout]` shell with persistent storage switcher sidebar, active config directory badge, reload button, and logout button.
+  - [x] Build `GET /` dashboard listing all configured storages from `StorageManager::list_storages()` (showing name, backend kind `s3`/`dropbox`, source TOML filename, non-secret connection details, and empty-state prompt when no storages exist yet).
+  - [x] Add `POST /storages/{name}/check` connectivity check action using `StorageManager::check_connectivity` with clear inline status feedback (reusing the same core check logic as `mydal <storage> check`).
+  - [x] Add `POST /storages/reload` action to re-scan `MYDAL_CONFIG_DIR` for externally edited `mydal.toml` / `mydal.<label>.toml` files without restarting the server.
+  - [x] Add tests verifying dashboard rendering, multi-storage display, connectivity check handling, and asserting that raw secret values never appear in rendered HTML.
 - Done when: Signed-in users see all storages from `MYDAL_CONFIG_DIR`, can test connectivity per storage, can reload configs on demand, and all tests + clippy pass.
 
 ---
