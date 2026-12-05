@@ -80,20 +80,20 @@ docs/manual-testing-dropbox.md
 
 ---
 
-### Phase 1: Workspace scaffold [STATUS: TODO]
+### Phase 1: Workspace scaffold [STATUS: DONE]
 - Goal: Empty-but-building Cargo workspace with stable-toolchain lint/format/test tooling.
 - Tasks:
-  - [ ] Root `Cargo.toml` workspace (resolver 3, edition 2024), `[workspace.dependencies]`:
+  - [x] Root `Cargo.toml` workspace (resolver 3, edition 2024), `[workspace.dependencies]`:
         `opendal = { version = "0.59.5", default-features = false, features = ["services-s3", "services-dropbox"] }`
         (plus whatever TLS/runtime feature 0.59 requires), tokio, clap, serde, toml, toml_edit,
         thiserror, anyhow, tracing, tracing-subscriber, inquire, reqwest, dirs, tempfile (dev).
-  - [ ] `crates/mydal-core` (lib) and `crates/mydal` (bin `mydal`) with stub `main` that
+  - [x] `crates/mydal-core` (lib) and `crates/mydal` (bin `mydal`) with stub `main` that
         initializes `tracing_subscriber` with `EnvFilter`.
-  - [ ] `rust-toolchain.toml` pinned to `stable` with `rustfmt`, `clippy` components.
-  - [ ] `rustfmt.toml` with stable-only options (no `imports_granularity`; module-granular
+  - [x] `rust-toolchain.toml` pinned to `stable` with `rustfmt`, `clippy` components.
+  - [x] `rustfmt.toml` with stable-only options (no `imports_granularity`; module-granular
         imports are kept by convention/review).
-  - [ ] Workspace clippy lints (`dbg_macro = "deny"`, `unwrap_used = "deny"`).
-  - [ ] `.gitignore`: `/target`, `mydal.*.toml`, `!mydal.example.toml`.
+  - [x] Workspace clippy lints (`dbg_macro = "deny"`, `unwrap_used = "deny"`).
+  - [x] `.gitignore`: `/target`, `mydal.*.toml`, `!mydal.example.toml`.
 - Done when: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo build`,
   `cargo nextest run --test-threads 1 --fail-fast` all succeed on stable.
 

@@ -1,0 +1,28 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/mydal-core",
+    "crates/mydal",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.91"
+
+[workspace.dependencies]
+anyhow = "1.0"
+mydal-core = { path = "crates/mydal-core" }
+opendal = { version = "=0.59.5", default-features = false, features = [
+    "services-s3",
+    "services-dropbox",
+    "http-transport-reqwest-rustls",
+    "executors-tokio",
+    "layers-retry",
+] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+[workspace.lints.clippy]
+dbg_macro = "deny"
+unwrap_used = "deny"
