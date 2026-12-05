@@ -132,20 +132,20 @@ crates/
 
 ---
 
-### Phase 9: Dockerization & Mounted Config Directory Setup [STATUS: TODO]
+### Phase 9: Dockerization & Mounted Config Directory Setup [STATUS: DONE]
 - Goal: Containerize `mydal-web` cleanly with mounted `mydal.toml` directory support, healthcheck, and non-root runtime.
 - Tasks:
-  - [ ] Add `.dockerignore` excluding `target/`, `.git/`, `localtest/`, `dist/`, and `mydal.*.toml` so local secrets never enter the Docker build context.
-  - [ ] Add multi-stage `Dockerfile`:
+  - [x] Add `.dockerignore` excluding `target/`, `.git/`, `localtest/`, `dist/`, and `mydal.*.toml` so local secrets never enter the Docker build context.
+  - [x] Add multi-stage `Dockerfile`:
     - Builder stage (Rust `1.99+` bookworm image) compiling `cargo build --release --locked --bin mydal-web` (no external Node/Tailwind CLI download required).
     - Minimal runtime stage (`debian:bookworm-slim` + `ca-certificates` + `curl`), non-root user (`mydal`), `VOLUME /config`, `EXPOSE 3000`, `ENV MYDAL_CONFIG_DIR=/config`, `ENV MYDAL_WEB_LISTEN=0.0.0.0:3000`.
     - Single-command `HEALTHCHECK` calling `curl -sf http://127.0.0.1:3000/healthz`.
-  - [ ] Add `docker-compose.web.yml` (kept separate from `docker-compose.yml` so existing RustFS CI stays fast and unchanged):
+  - [x] Add `docker-compose.web.yml` (kept separate from `docker-compose.yml` so existing RustFS CI stays fast and unchanged):
     - Mounts `${MYDAL_CONFIG_DIR:-./localtest}:/config` (works with both `:rw` and `:ro`).
     - Requires `MYDAL_WEB_LOGIN_PASSWORD` (`${MYDAL_WEB_LOGIN_PASSWORD:?set MYDAL_WEB_LOGIN_PASSWORD}`).
     - Maps `${MYDAL_WEB_PORT:-3000}:3000`.
     - Supports combining with `docker-compose.yml` (`docker compose -f docker-compose.yml -f docker-compose.web.yml up`) for local testing against RustFS.
-  - [ ] Verify locally: `docker build` succeeds, container exits fast if `MYDAL_WEB_LOGIN_PASSWORD` is omitted, starts cleanly with mounted config dir, passes healthcheck, and serves login + storage management + file ops.
+  - [x] Verify locally: `docker build` succeeds, container exits fast if `MYDAL_WEB_LOGIN_PASSWORD` is omitted, starts cleanly with mounted config dir, passes healthcheck, and serves login + storage management + file ops.
 - Done when: Docker image builds cleanly, mounts a host directory of `mydal*.toml` files into `/config`, authenticates with `MYDAL_WEB_LOGIN_PASSWORD`, and passes healthcheck.
 
 ---

@@ -1,0 +1,24 @@
+services:
+  mydal-web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "${MYDAL_WEB_PORT:-3000}:3000"
+    volumes:
+      - "${MYDAL_CONFIG_DIR:-./config}:/config"
+    environment:
+      - MYDAL_WEB_LOGIN_PASSWORD=${MYDAL_WEB_LOGIN_PASSWORD:?set MYDAL_WEB_LOGIN_PASSWORD}
+      - MYDAL_CONFIG_DIR=/config
+      - MYDAL_WEB_LISTEN=0.0.0.0:3000
+      - MYDAL_WEB_COOKIE_SECURE=${MYDAL_WEB_COOKIE_SECURE:-false}
+      - MYDAL_WEB_MAX_UPLOAD_MB=${MYDAL_WEB_MAX_UPLOAD_MB:-10240}
+      - MYDAL_WEB_SESSION_TTL_SECS=${MYDAL_WEB_SESSION_TTL_SECS:-86400}
+      - RUST_LOG=${RUST_LOG:-mydal_web=info,mydal_core=info}
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://127.0.0.1:3000/healthz"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
+    restart: unless-stopped

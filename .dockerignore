@@ -1,0 +1,12 @@
+target/
+.git/
+.github/
+dist/
+localtest/
+docs/
+mydal.toml
+mydal.*.toml
+!mydal.example.toml
+PLAN-*.md
+release.sh
+*.log
