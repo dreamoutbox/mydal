@@ -134,15 +134,15 @@ docs/manual-testing-dropbox.md
         unknown `type`, unknown field, invalid/reserved name.
 - Done when: unit tests pass; every error message names the file and key.
 
-### Phase 5: Config discovery and merge [STATUS: TODO]
+### Phase 5: Config discovery and merge [STATUS: DONE]
 - Goal: Build a `StorageRegistry` from global + project directories.
 - Tasks:
-  - [ ] Resolve global dir (`$XDG_CONFIG_HOME/mydal` -> `~/.config/mydal`, via `dirs`); skip if absent.
-  - [ ] Scan a directory for `mydal.toml` and `mydal.<label>.toml` (skip `mydal.example.toml`,
+  - [x] Resolve global dir (`$XDG_CONFIG_HOME/mydal` -> `~/.config/mydal`, via `dirs`); skip if absent.
+  - [x] Scan a directory for `mydal.toml` and `mydal.<label>.toml` (skip `mydal.example.toml`,
         ignore other files); deterministic order (sorted).
-  - [ ] Merge: duplicate name within a dir -> error naming both files; project overrides global.
-  - [ ] Registry records each storage's source file path (needed by `init` and `auth` write-back).
-  - [ ] Unit tests with `tempfile` dirs: global only, project only, both with override,
+  - [x] Merge: duplicate name within a dir -> error naming both files; project overrides global.
+  - [x] Registry records each storage's source file path (needed by `init` and `auth` write-back).
+  - [x] Unit tests with `tempfile` dirs: global only, project only, both with override,
         same-dir duplicate, labelled files (`dev`/`prod`), example file skipped, missing global dir.
 - Done when: unit tests pass.
 
