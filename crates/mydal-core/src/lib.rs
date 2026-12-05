@@ -1,6 +1,8 @@
 //! Core library for `mydal`: storage configuration, OpenDAL operator creation,
 //! and file operations.
 
+pub mod config;
+
 pub use opendal::Operator;
 
 /// Application name used for config file naming and diagnostics.

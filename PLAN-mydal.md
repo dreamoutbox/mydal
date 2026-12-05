@@ -121,16 +121,16 @@ docs/manual-testing-dropbox.md
 - Done when: `docker compose up -d` leaves bucket `mydal-dev` present; re-running is a no-op;
   console reachable at `http://localhost:9001`.
 
-### Phase 4: Config model and parsing [STATUS: TODO]
+### Phase 4: Config model and parsing [STATUS: DONE]
 - Goal: Parse one config file into validated storage definitions.
 - Tasks:
-  - [ ] Under `config/`, one type per file: `StorageKind` enum (`S3`, `Dropbox`), `S3Config`,
+  - [x] Under `config/`, one type per file: `StorageKind` enum (`S3`, `Dropbox`), `S3Config`,
         `DropboxConfig`, `StorageConfig` (`#[serde(tag = "type")]`), `StorageName` newtype
         (charset + reserved-name validation), `ConfigFile` (`storage: BTreeMap<StorageName, StorageConfig>`).
-  - [ ] Required keys enforced by serde (no `Option` for required fields); `endpoint` optional;
+  - [x] Required keys enforced by serde (no `Option` for required fields); `endpoint` optional;
         `deny_unknown_fields` so typos fail loudly.
-  - [ ] `ConfigError` (thiserror) with file path + TOML span context.
-  - [ ] Unit tests (`*_test.rs`): multi-storage file, each missing required key per backend,
+  - [x] `ConfigError` (thiserror) with file path + TOML span context.
+  - [x] Unit tests (`*_test.rs`): multi-storage file, each missing required key per backend,
         unknown `type`, unknown field, invalid/reserved name.
 - Done when: unit tests pass; every error message names the file and key.
 
