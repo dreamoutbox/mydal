@@ -2,6 +2,7 @@
 
 mod auth;
 mod cli;
+mod connectivity;
 mod exit_code;
 mod init;
 
@@ -72,8 +73,16 @@ async fn run_storage_action(dispatch: &ResolvedDispatch) -> Result<()> {
         "dispatching storage action"
     );
 
-    if matches!(dispatch.action, StorageAction::Auth) {
-        return auth::run_dropbox_auth_command(dispatch).await;
+    match &dispatch.action {
+        StorageAction::Auth => return auth::run_dropbox_auth_command(dispatch).await,
+        StorageAction::Check => {
+            return connectivity::check_storage_connectivity(
+                &dispatch.name,
+                &dispatch.storage.config,
+            )
+            .await;
+        }
+        _ => {}
     }
 
     let op = build_operator(&dispatch.name, &dispatch.storage.config)?;
@@ -87,14 +96,33 @@ async fn run_storage_action(dispatch: &ResolvedDispatch) -> Result<()> {
             Ok(())
         }
         StorageAction::Upload { local, remote } => {
-            let summary = ops::upload_file(&op, local, remote).await?;
-            println!(
-                "Uploaded {} bytes: {} -> {}:{}",
-                summary.bytes,
-                summary.local_path.display(),
-                dispatch.name,
-                summary.remote_path
-            );
+            let summaries = ops::upload_path(&op, local, remote).await?;
+            if summaries.is_empty() {
+                println!("No files found to upload in '{}'.", local.display());
+                return Ok(());
+            }
+
+            let mut total_bytes: u64 = 0;
+            for summary in &summaries {
+                total_bytes += summary.bytes;
+                println!(
+                    "Uploaded {} bytes: {} -> {}:{}",
+                    summary.bytes,
+                    summary.local_path.display(),
+                    dispatch.name,
+                    summary.remote_path
+                );
+            }
+
+            if local.is_dir() {
+                println!(
+                    "Uploaded {} file(s) ({total_bytes} bytes total) from '{}' -> '{}:{}'.",
+                    summaries.len(),
+                    local.display(),
+                    dispatch.name,
+                    remote.trim_matches('/')
+                );
+            }
             Ok(())
         }
         StorageAction::Download {
@@ -102,18 +130,41 @@ async fn run_storage_action(dispatch: &ResolvedDispatch) -> Result<()> {
             local,
             force,
         } => {
-            let summary = ops::download_file(&op, remote, local, *force).await?;
-            println!(
-                "Downloaded {} bytes: {}:{} -> {}",
-                summary.bytes,
-                dispatch.name,
-                summary.remote_path,
-                summary.local_path.display()
-            );
+            let summaries = ops::download_path(&op, remote, local, *force).await?;
+            if summaries.is_empty() {
+                println!(
+                    "No files found to download from '{}:{}'.",
+                    dispatch.name,
+                    remote.trim_start_matches('/')
+                );
+                return Ok(());
+            }
+
+            let mut total_bytes: u64 = 0;
+            for summary in &summaries {
+                total_bytes += summary.bytes;
+                println!(
+                    "Downloaded {} bytes: {}:{} -> {}",
+                    summary.bytes,
+                    dispatch.name,
+                    summary.remote_path,
+                    summary.local_path.display()
+                );
+            }
+
+            if remote.ends_with('/') || summaries.len() > 1 {
+                println!(
+                    "Downloaded {} file(s) ({total_bytes} bytes total) from '{}:{}' -> '{}'.",
+                    summaries.len(),
+                    dispatch.name,
+                    remote.trim_start_matches('/'),
+                    local.display()
+                );
+            }
             Ok(())
         }
         StorageAction::Delete { remote, force } => {
-            let deleted = ops::delete_file(&op, remote, *force).await?;
+            let deleted = ops::delete_path(&op, remote, *force).await?;
             if deleted {
                 println!(
                     "Deleted {}:{}",
@@ -129,6 +180,8 @@ async fn run_storage_action(dispatch: &ResolvedDispatch) -> Result<()> {
             }
             Ok(())
         }
-        StorageAction::Auth => unreachable!("handled above before operator initialization"),
+        StorageAction::Auth | StorageAction::Check => {
+            unreachable!("handled above before operator initialization")
+        }
     }
 }

@@ -102,6 +102,12 @@ fn parses_all_storage_actions() {
         }
     );
 
+    let check_s3 = resolve_dispatch(&os_args(&["mys3", "check"]), &reg).unwrap();
+    assert_eq!(check_s3.action, StorageAction::Check);
+
+    let check_dbx = resolve_dispatch(&os_args(&["mydropbox", "check"]), &reg).unwrap();
+    assert_eq!(check_dbx.action, StorageAction::Check);
+
     let auth = resolve_dispatch(&os_args(&["mydropbox", "auth"]), &reg).unwrap();
     assert_eq!(auth.action, StorageAction::Auth);
 }

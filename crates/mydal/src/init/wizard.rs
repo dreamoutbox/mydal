@@ -8,9 +8,9 @@ use mydal_core::config::discovery;
 use mydal_core::config::gitignore;
 use mydal_core::config::writer;
 use mydal_core::config::{DropboxConfig, S3Config, StorageConfig, StorageKind, StorageName};
-use mydal_core::operator::build_operator;
 
 use crate::auth::run_interactive_dropbox_oauth;
+use crate::connectivity::check_storage_connectivity;
 use crate::init::init_answers::{suggested_file_names, validate_config_file_name};
 use crate::init::{
     DropboxAuthChoice, InitAnswers, SaveLocation, apply_init_answers, is_secret_config_file,
@@ -27,8 +27,6 @@ const AWS_REGIONS: &[&str] = &[
     "ap-northeast-1",
     "Custom...",
 ];
-
-const CUSTOM_FILE_OPTION: &str = "Custom filename (e.g. mydal.dev.toml)...";
 
 /// Runs the interactive `mydal init` setup wizard.
 ///
@@ -206,27 +204,27 @@ fn prompt_save_location(project_dir: &Path) -> Result<(SaveLocation, PathBuf)> {
 }
 
 fn prompt_file_name(target_dir: &Path) -> Result<String> {
-    let mut options = suggested_file_names(target_dir);
-    options.push(CUSTOM_FILE_OPTION.to_owned());
+    let existing = suggested_file_names(target_dir);
+    let help = if existing.len() > 1 {
+        format!(
+            "Existing files: {} (use 'mydal.toml' or 'mydal.<label>.toml')",
+            existing.join(", ")
+        )
+    } else {
+        "Use 'mydal.toml' or 'mydal.<label>.toml' (e.g. mydal.dev.toml)".to_owned()
+    };
 
-    let choice = Select::new("Config file name:", options)
-        .prompt()
-        .context("file name selection cancelled")?;
-
-    if choice != CUSTOM_FILE_OPTION {
-        return Ok(choice);
-    }
-
-    let custom = Text::new("Enter config file name:")
-        .with_default("mydal.dev.toml")
+    let raw = Text::new("Config file name:")
+        .with_default(discovery::DEFAULT_CONFIG_FILE)
+        .with_help_message(&help)
         .with_validator(|input: &str| match validate_config_file_name(input) {
             Ok(()) => Ok(Validation::Valid),
             Err(msg) => Ok(Validation::Invalid(msg.into())),
         })
         .prompt()
-        .context("custom file name prompt cancelled")?;
+        .context("config file name prompt cancelled")?;
 
-    let trimmed = custom.trim().to_owned();
+    let trimmed = raw.trim().to_owned();
     if let Err(msg) = validate_config_file_name(&trimmed) {
         bail!("{msg}");
     }
@@ -276,12 +274,7 @@ async fn maybe_run_connectivity_check(name: &StorageName, config: &StorageConfig
         return Ok(());
     }
 
-    let op = build_operator(name, config)?;
-    op.check()
-        .await
-        .with_context(|| format!("connectivity check failed for storage '{name}'"))?;
-    println!("Connectivity check succeeded for '{name}'.");
-    Ok(())
+    check_storage_connectivity(name, config).await
 }
 
 fn prompt_non_empty_text(label: &str, default: Option<&str>) -> Result<String> {

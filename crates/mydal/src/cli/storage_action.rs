@@ -16,37 +16,40 @@ pub enum StorageAction {
         recursive: bool,
     },
 
-    /// Upload a local file to remote storage.
+    /// Upload a local file or directory (recursively) to remote storage.
     Upload {
-        /// Path to the local source file.
+        /// Path to the local source file or directory.
         local: PathBuf,
 
-        /// Destination path in remote storage (trailing `/` keeps the local file name).
+        /// Destination path in remote storage (trailing `/` keeps the local file name for single files).
         remote: String,
     },
 
-    /// Download a remote file to local disk.
+    /// Download a remote file or directory (recursively) to local disk.
     Download {
-        /// Source path in remote storage.
+        /// Source file or directory path in remote storage.
         remote: String,
 
-        /// Destination local file or existing directory.
+        /// Destination local file or directory.
         local: PathBuf,
 
-        /// Overwrite an existing local file.
+        /// Overwrite existing local file(s).
         #[arg(short, long)]
         force: bool,
     },
 
-    /// Delete a file from remote storage.
+    /// Delete a file or directory (recursively) from remote storage.
     Delete {
-        /// Path of the object to delete in remote storage.
+        /// Path of the file or directory to delete in remote storage.
         remote: String,
 
-        /// Ignore missing objects instead of returning an error.
+        /// Ignore missing paths instead of returning an error.
         #[arg(short, long)]
         force: bool,
     },
+
+    /// Test connectivity and credentials for this storage.
+    Check,
 
     /// Authorize Dropbox OAuth and save a refresh token (Dropbox storages only).
     ///

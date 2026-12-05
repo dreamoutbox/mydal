@@ -53,6 +53,19 @@ secret_access_key = "rustfsadmin"
     let remote_dir = format!("/{prefix}/nested/");
     let remote_file = format!("{prefix}/nested/sample.bin");
 
+    // 0. Connectivity check succeeds against RustFS.
+    let check = Command::new(mydal_bin())
+        .args(["--config-dir"])
+        .arg(workspace.path())
+        .args(["devs3", "check"])
+        .output()
+        .unwrap();
+    assert!(
+        check.status.success(),
+        "check failed: {}",
+        String::from_utf8_lossy(&check.stderr)
+    );
+
     // 1. Upload to remote directory (appends local file name).
     let upload = Command::new(mydal_bin())
         .args(["--config-dir"])
@@ -181,5 +194,146 @@ secret_access_key = "rustfsadmin"
         delete_missing_force.status.success(),
         "expected deleting missing object with --force to succeed: {}",
         String::from_utf8_lossy(&delete_missing_force.stderr)
+    );
+
+    // 8. Recursive directory upload preserves nested relative paths.
+    let local_dir = workspace.path().join("mydir");
+    fs::create_dir_all(local_dir.join("sub")).unwrap();
+    fs::write(local_dir.join("root.txt"), b"root-content").unwrap();
+    fs::write(local_dir.join("sub").join("nested.txt"), b"nested-content").unwrap();
+
+    let remote_dir_target = format!("/{prefix}/mydir");
+    let dir_upload = Command::new(mydal_bin())
+        .args(["--config-dir"])
+        .arg(workspace.path())
+        .args(["devs3", "upload"])
+        .arg(&local_dir)
+        .arg(&remote_dir_target)
+        .output()
+        .unwrap();
+    assert!(
+        dir_upload.status.success(),
+        "directory upload failed: {}",
+        String::from_utf8_lossy(&dir_upload.stderr)
+    );
+
+    let dir_list = Command::new(mydal_bin())
+        .args(["--config-dir"])
+        .arg(workspace.path())
+        .args(["devs3", "list", &remote_dir_target, "--recursive"])
+        .output()
+        .unwrap();
+    assert!(dir_list.status.success());
+    let dir_list_out = String::from_utf8_lossy(&dir_list.stdout);
+    let expected_root = format!("{prefix}/mydir/root.txt");
+    let expected_nested = format!("{prefix}/mydir/sub/nested.txt");
+    assert!(
+        dir_list_out.lines().any(|line| line == expected_root),
+        "expected '{expected_root}' in:\n{dir_list_out}"
+    );
+    assert!(
+        dir_list_out.lines().any(|line| line == expected_nested),
+        "expected '{expected_nested}' in:\n{dir_list_out}"
+    );
+
+    let nested_dl = workspace.path().join("nested_downloaded.txt");
+    let dl_nested = Command::new(mydal_bin())
+        .args(["--config-dir"])
+        .arg(workspace.path())
+        .args(["devs3", "download", &format!("/{expected_nested}")])
+        .arg(&nested_dl)
+        .output()
+        .unwrap();
+    assert!(dl_nested.status.success());
+    assert_eq!(fs::read(&nested_dl).unwrap(), b"nested-content");
+
+    // 8b. Recursive directory download (with trailing `/`) recreates nested tree.
+    let dir_dl = workspace.path().join("dl_dir");
+    let download_dir = Command::new(mydal_bin())
+        .args(["--config-dir"])
+        .arg(workspace.path())
+        .args(["devs3", "download", &format!("{remote_dir_target}/")])
+        .arg(&dir_dl)
+        .output()
+        .unwrap();
+    assert!(
+        download_dir.status.success(),
+        "directory download failed: {}",
+        String::from_utf8_lossy(&download_dir.stderr)
+    );
+    assert_eq!(fs::read(dir_dl.join("root.txt")).unwrap(), b"root-content");
+    assert_eq!(
+        fs::read(dir_dl.join("sub").join("nested.txt")).unwrap(),
+        b"nested-content"
+    );
+
+    // Re-downloading into same directory fails without --force and succeeds with --force.
+    let download_dir_no_force = Command::new(mydal_bin())
+        .args(["--config-dir"])
+        .arg(workspace.path())
+        .args(["devs3", "download", &format!("{remote_dir_target}/")])
+        .arg(&dir_dl)
+        .output()
+        .unwrap();
+    assert!(
+        !download_dir_no_force.status.success(),
+        "expected directory download overwrite without --force to fail"
+    );
+
+    let download_dir_force = Command::new(mydal_bin())
+        .args(["--config-dir"])
+        .arg(workspace.path())
+        .args([
+            "devs3",
+            "download",
+            &format!("{remote_dir_target}/"),
+            "--force",
+        ])
+        .arg(&dir_dl)
+        .output()
+        .unwrap();
+    assert!(
+        download_dir_force.status.success(),
+        "forced directory download failed: {}",
+        String::from_utf8_lossy(&download_dir_force.stderr)
+    );
+
+    // 9. Deleting the remote directory (with trailing `/`) removes all nested files.
+    let delete_dir = Command::new(mydal_bin())
+        .args(["--config-dir"])
+        .arg(workspace.path())
+        .args(["devs3", "delete", &format!("{remote_dir_target}/")])
+        .output()
+        .unwrap();
+    assert!(
+        delete_dir.status.success(),
+        "directory delete failed: {}",
+        String::from_utf8_lossy(&delete_dir.stderr)
+    );
+
+    let list_after_dir_delete = Command::new(mydal_bin())
+        .args(["--config-dir"])
+        .arg(workspace.path())
+        .args(["devs3", "list", &remote_dir_target, "--recursive"])
+        .output()
+        .unwrap();
+    assert!(list_after_dir_delete.status.success());
+    assert!(
+        String::from_utf8_lossy(&list_after_dir_delete.stdout)
+            .trim()
+            .is_empty(),
+        "expected remote directory to be empty after delete"
+    );
+
+    // 10. Deleting root `/` is refused.
+    let delete_root = Command::new(mydal_bin())
+        .args(["--config-dir"])
+        .arg(workspace.path())
+        .args(["devs3", "delete", "/"])
+        .output()
+        .unwrap();
+    assert!(
+        !delete_root.status.success(),
+        "expected root delete to fail"
     );
 }

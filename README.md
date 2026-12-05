@@ -27,12 +27,16 @@ mydal init
 Then manage files using the storage name you configured (for example `devs3` or `mydropbox`):
 
 ```sh
+mydal devs3 check
 mydal devs3 upload ./local/report.txt /reports/report.txt
 mydal devs3 upload ./local/report.txt /reports/            # keeps local file name
+mydal devs3 upload ./local/mydir /mydir                    # uploads directory recursively
 mydal devs3 list /reports/ --recursive
 mydal devs3 download /reports/report.txt ./downloads/      # writes ./downloads/report.txt
+mydal devs3 download /mydir/ ./dl                          # downloads directory recursively
 mydal devs3 download /reports/report.txt ./out.txt --force # overwrite existing file
 mydal devs3 delete /reports/report.txt
+mydal devs3 delete /mydir/                                 # deletes directory recursively
 mydal devs3 delete /reports/report.txt --force             # ignore if missing
 ```
 

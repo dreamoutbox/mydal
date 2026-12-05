@@ -6,9 +6,9 @@ use inquire::validator::Validation;
 use mydal_core::config::writer;
 use mydal_core::config::{DropboxConfig, StorageConfig};
 use mydal_core::dropbox::{build_authorize_url, exchange_authorization_code};
-use mydal_core::operator::build_operator;
 
 use crate::cli::ResolvedDispatch;
+use crate::connectivity::check_storage_connectivity;
 
 /// Runs the interactive Dropbox OAuth 2 offline code flow: prints and tries to
 /// open the authorize URL, asks the user to paste the authorization code, and
@@ -89,13 +89,7 @@ pub async fn run_dropbox_auth_command(dispatch: &ResolvedDispatch) -> Result<()>
         app_secret: existing.app_secret.clone(),
         refresh_token,
     });
-    let op = build_operator(&dispatch.name, &updated)?;
-    op.check()
-        .await
-        .with_context(|| format!("connectivity check failed for '{}'", dispatch.name))?;
-
-    println!("Connectivity check succeeded for '{}'.", dispatch.name);
-    Ok(())
+    check_storage_connectivity(&dispatch.name, &updated).await
 }
 
 fn try_open_in_browser(url: &str) -> bool {

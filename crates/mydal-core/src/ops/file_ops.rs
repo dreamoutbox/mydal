@@ -1,4 +1,4 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use futures::TryStreamExt;
 use opendal::{ErrorKind, Operator};
@@ -7,7 +7,7 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tracing::Instrument;
 
 use crate::ops::paths;
-use crate::ops::{OpsError, TransferSummary};
+use crate::ops::{DeleteTarget, OpsError, TransferSummary};
 
 /// Streaming transfer chunk size (256 KiB).
 const TRANSFER_CHUNK_SIZE: usize = 256 * 1024;
@@ -24,6 +24,25 @@ fn storage_err(
     }
 }
 
+/// Verifies connectivity and credentials against the configured storage.
+///
+/// # Errors
+///
+/// Returns [`OpsError::Storage`] if OpenDAL's connectivity check fails.
+pub async fn check_connectivity(op: &Operator) -> Result<(), OpsError> {
+    let span = tracing::info_span!("check_connectivity", scheme = op.info().scheme());
+
+    async move {
+        op.check()
+            .await
+            .map_err(|source| storage_err("check", "/", source))?;
+        tracing::debug!("connectivity check succeeded");
+        Ok(())
+    }
+    .instrument(span)
+    .await
+}
+
 /// Lists entries under `remote` (one path per item, directories ending in `/`).
 ///
 /// # Errors
@@ -38,30 +57,7 @@ pub async fn list_files(
     let span = tracing::info_span!("list_files", %prefix, recursive);
 
     async move {
-        let mut lister = op
-            .lister_with(&prefix)
-            .recursive(recursive)
-            .await
-            .map_err(|source| storage_err("list", &prefix, source))?;
-
-        let mut results = Vec::new();
-        while let Some(entry) = lister
-            .try_next()
-            .await
-            .map_err(|source| storage_err("list", &prefix, source))?
-        {
-            let entry_path = entry.path();
-            if entry_path.is_empty() || entry_path == prefix {
-                continue;
-            }
-            if entry.metadata().is_dir() && !entry_path.ends_with('/') {
-                results.push(format!("{entry_path}/"));
-            } else {
-                results.push(entry_path.to_owned());
-            }
-        }
-
-        results.sort();
+        let results = list_remote_entries(op, &prefix, recursive, false, "list").await?;
         tracing::debug!(count = results.len(), "listed entries");
         Ok(results)
     }
@@ -156,6 +152,129 @@ pub async fn upload_file(
     .await
 }
 
+/// Uploads a local file or recursively uploads a local directory to remote
+/// storage, returning one [`TransferSummary`] per uploaded file.
+///
+/// # Errors
+///
+/// Returns [`OpsError`] if `local` cannot be inspected, is neither a regular
+/// file nor a directory, or any individual file upload fails.
+pub async fn upload_path(
+    op: &Operator,
+    local: &Path,
+    remote: &str,
+) -> Result<Vec<TransferSummary>, OpsError> {
+    let meta = fs::metadata(local)
+        .await
+        .map_err(|source| OpsError::LocalIo {
+            path: local.to_path_buf(),
+            source,
+        })?;
+
+    if meta.is_file() {
+        let summary = upload_file(op, local, remote).await?;
+        return Ok(vec![summary]);
+    }
+
+    if meta.is_dir() {
+        return upload_directory(op, local, remote).await;
+    }
+
+    Err(OpsError::InvalidLocalPath {
+        path: local.to_path_buf(),
+        reason: "source path is neither a regular file nor a directory",
+    })
+}
+
+/// Recursively uploads all regular files under `local_dir` to `remote_dir`.
+///
+/// Each file's relative path beneath `local_dir` is preserved under
+/// `remote_dir` using `/` separators.
+///
+/// # Errors
+///
+/// Returns [`OpsError`] if directory traversal fails, a path is invalid, or
+/// uploading any file fails.
+pub async fn upload_directory(
+    op: &Operator,
+    local_dir: &Path,
+    remote_dir: &str,
+) -> Result<Vec<TransferSummary>, OpsError> {
+    let span = tracing::info_span!(
+        "upload_directory",
+        local = %local_dir.display(),
+        remote = %remote_dir
+    );
+
+    async move {
+        let files = collect_directory_files(local_dir).await?;
+        let mut summaries = Vec::with_capacity(files.len());
+
+        for (file_path, relative_path) in files {
+            let remote_path = paths::join_remote_dir_path(remote_dir, &relative_path)?;
+            let summary = upload_file(op, &file_path, &remote_path).await?;
+            summaries.push(summary);
+        }
+
+        tracing::debug!(files = summaries.len(), "directory upload complete");
+        Ok(summaries)
+    }
+    .instrument(span)
+    .await
+}
+
+/// Iteratively collects all regular files under `root`, returning sorted
+/// `(file_path, relative_path)` pairs.
+pub(crate) async fn collect_directory_files(
+    root: &Path,
+) -> Result<Vec<(PathBuf, PathBuf)>, OpsError> {
+    let mut stack = vec![root.to_path_buf()];
+    let mut files = Vec::new();
+
+    while let Some(dir) = stack.pop() {
+        let mut entries = fs::read_dir(&dir)
+            .await
+            .map_err(|source| OpsError::LocalIo {
+                path: dir.clone(),
+                source,
+            })?;
+
+        while let Some(entry) = entries
+            .next_entry()
+            .await
+            .map_err(|source| OpsError::LocalIo {
+                path: dir.clone(),
+                source,
+            })?
+        {
+            let path = entry.path();
+            let file_type = entry
+                .file_type()
+                .await
+                .map_err(|source| OpsError::LocalIo {
+                    path: path.clone(),
+                    source,
+                })?;
+
+            if file_type.is_dir() {
+                stack.push(path);
+            } else if file_type.is_file() {
+                let relative = path
+                    .strip_prefix(root)
+                    .map_err(|_| OpsError::InvalidLocalPath {
+                        path: path.clone(),
+                        reason: "failed to compute relative path within source directory",
+                    })?
+                    .to_path_buf();
+                files.push((path, relative));
+            }
+        }
+    }
+
+    files.sort_by(|a, b| a.1.cmp(&b.1));
+    Ok(files)
+}
+
 /// Streams a remote object to a local file.
 ///
 /// Refuses to overwrite an existing local file unless `force` is `true`.
@@ -242,42 +361,343 @@ pub async fn download_file(
     .await
 }
 
-/// Deletes a remote object.
+/// Downloads a remote file or recursively downloads a remote directory to
+/// local disk, returning one [`TransferSummary`] per downloaded file.
 ///
-/// Checks existence via `stat` first so missing objects return
-/// [`OpsError::RemoteNotFound`] unless `force` is `true`. Returns `true` if
-/// an object was deleted, or `false` if it was already absent with `force`.
+/// Refuses to overwrite existing local files unless `force` is `true`.
 ///
 /// # Errors
 ///
-/// Returns [`OpsError`] if the remote path is invalid, the object does not
-/// exist (without `force`), or the delete call fails.
-pub async fn delete_file(op: &Operator, remote: &str, force: bool) -> Result<bool, OpsError> {
-    let remote_path = paths::normalize_remote_object_path(remote)?;
-    let span = tracing::info_span!("delete_file", remote = %remote_path, force);
+/// Returns [`OpsError`] if the remote path does not exist, a target local file
+/// already exists (without `force`), or any transfer fails.
+pub async fn download_path(
+    op: &Operator,
+    remote: &str,
+    local: &Path,
+    force: bool,
+) -> Result<Vec<TransferSummary>, OpsError> {
+    if remote.is_empty() {
+        return Err(OpsError::InvalidRemotePath {
+            path: remote.to_owned(),
+            reason: "remote path must not be empty",
+        });
+    }
+
+    if remote.ends_with('/') {
+        return download_directory(op, remote, local, force).await;
+    }
+
+    let normalized = paths::normalize_remote_object_path(remote)?;
+    match op.stat(&normalized).await {
+        Ok(meta) if meta.is_dir() => {
+            let prefix = format!("{normalized}/");
+            download_directory(op, &prefix, local, force).await
+        }
+        Ok(_) => {
+            let summary = download_file(op, &normalized, local, force).await?;
+            Ok(vec![summary])
+        }
+        Err(source) if source.kind() == ErrorKind::NotFound => {
+            let prefix = format!("{normalized}/");
+            let entries = list_remote_files_recursive(op, &prefix).await?;
+            if entries.is_empty() {
+                return Err(OpsError::RemoteNotFound { path: normalized });
+            }
+            download_directory_entries(op, &prefix, &entries, local, force).await
+        }
+        Err(source) => Err(storage_err("download", normalized, source)),
+    }
+}
+
+/// Recursively downloads all files under `remote_dir` into `local_dir`,
+/// preserving relative subdirectory structure.
+///
+/// # Errors
+///
+/// Returns [`OpsError`] if `local_dir` exists as a regular file, `remote_dir`
+/// does not exist, any target file already exists (without `force`), or a
+/// download fails.
+pub async fn download_directory(
+    op: &Operator,
+    remote_dir: &str,
+    local_dir: &Path,
+    force: bool,
+) -> Result<Vec<TransferSummary>, OpsError> {
+    let prefix = paths::normalize_list_prefix(remote_dir);
+    let span = tracing::info_span!(
+        "download_directory",
+        remote = %prefix,
+        local = %local_dir.display(),
+        force
+    );
 
     async move {
-        match op.stat(&remote_path).await {
-            Ok(_) => {}
-            Err(source) if source.kind() == ErrorKind::NotFound => {
-                if force {
-                    tracing::debug!("remote object already absent; skipping due to --force");
-                    return Ok(false);
-                }
-                return Err(OpsError::RemoteNotFound { path: remote_path });
-            }
-            Err(source) => {
-                return Err(storage_err("delete", remote_path, source));
-            }
+        let entries = list_remote_files_recursive(op, &prefix).await?;
+        if entries.is_empty() && !prefix.is_empty() && !remote_prefix_exists(op, &prefix).await? {
+            return Err(OpsError::RemoteNotFound { path: prefix });
         }
 
-        op.delete(&remote_path)
-            .await
-            .map_err(|source| storage_err("delete", remote_path, source))?;
-
-        tracing::debug!("delete complete");
-        Ok(true)
+        download_directory_entries(op, &prefix, &entries, local_dir, force).await
     }
     .instrument(span)
     .await
+}
+
+async fn download_directory_entries(
+    op: &Operator,
+    prefix: &str,
+    entries: &[String],
+    local_dir: &Path,
+    force: bool,
+) -> Result<Vec<TransferSummary>, OpsError> {
+    if local_dir.exists() && !local_dir.is_dir() {
+        return Err(OpsError::InvalidLocalPath {
+            path: local_dir.to_path_buf(),
+            reason: "destination path exists and is not a directory",
+        });
+    }
+
+    let mut plan = Vec::with_capacity(entries.len());
+    for remote_entry in entries {
+        let dest_path = paths::resolve_download_dir_entry_path(prefix, remote_entry, local_dir)?;
+        if !force && dest_path.exists() {
+            return Err(OpsError::LocalFileExists { path: dest_path });
+        }
+        plan.push((remote_entry.as_str(), dest_path));
+    }
+
+    fs::create_dir_all(local_dir)
+        .await
+        .map_err(|source| OpsError::LocalIo {
+            path: local_dir.to_path_buf(),
+            source,
+        })?;
+
+    let mut summaries = Vec::with_capacity(plan.len());
+    for (remote_entry, dest_path) in plan {
+        if let Some(parent) = dest_path.parent()
+            && !parent.as_os_str().is_empty()
+        {
+            fs::create_dir_all(parent)
+                .await
+                .map_err(|source| OpsError::LocalIo {
+                    path: parent.to_path_buf(),
+                    source,
+                })?;
+        }
+        let summary = download_file(op, remote_entry, &dest_path, force).await?;
+        summaries.push(summary);
+    }
+
+    tracing::debug!(files = summaries.len(), "directory download complete");
+    Ok(summaries)
+}
+
+async fn list_remote_files_recursive(op: &Operator, prefix: &str) -> Result<Vec<String>, OpsError> {
+    list_remote_entries(op, prefix, true, true, "download").await
+}
+
+/// Lists remote entries under `prefix`, working around `opendal-service-dropbox`
+/// returning bare basenames (`entry.name`) instead of full paths by traversing
+/// directories level-by-level when the backend scheme is `"dropbox"`.
+async fn list_remote_entries(
+    op: &Operator,
+    prefix: &str,
+    recursive: bool,
+    files_only: bool,
+    operation: &'static str,
+) -> Result<Vec<String>, OpsError> {
+    if op.info().scheme() == "dropbox" {
+        return list_dropbox_entries(op, prefix, recursive, files_only, operation).await;
+    }
+
+    let mut lister = op
+        .lister_with(prefix)
+        .recursive(recursive)
+        .await
+        .map_err(|source| storage_err(operation, prefix, source))?;
+
+    let mut results = Vec::new();
+    while let Some(entry) = lister
+        .try_next()
+        .await
+        .map_err(|source| storage_err(operation, prefix, source))?
+    {
+        let entry_path = entry.path();
+        if entry_path.is_empty() || entry_path == prefix {
+            continue;
+        }
+        let is_dir = entry.metadata().is_dir() || entry_path.ends_with('/');
+        if is_dir {
+            if !files_only {
+                if entry_path.ends_with('/') {
+                    results.push(entry_path.to_owned());
+                } else {
+                    results.push(format!("{entry_path}/"));
+                }
+            }
+        } else {
+            results.push(entry_path.to_owned());
+        }
+    }
+
+    results.sort();
+    Ok(results)
+}
+
+async fn list_dropbox_entries(
+    op: &Operator,
+    prefix: &str,
+    recursive: bool,
+    files_only: bool,
+    operation: &'static str,
+) -> Result<Vec<String>, OpsError> {
+    let mut stack = vec![prefix.to_owned()];
+    let mut results = Vec::new();
+
+    while let Some(current_dir) = stack.pop() {
+        let mut lister = op
+            .lister_with(&current_dir)
+            .recursive(false)
+            .await
+            .map_err(|source| storage_err(operation, &current_dir, source))?;
+
+        while let Some(entry) = lister
+            .try_next()
+            .await
+            .map_err(|source| storage_err(operation, &current_dir, source))?
+        {
+            let raw_name = entry.path();
+            if raw_name.is_empty() {
+                continue;
+            }
+
+            let is_dir = entry.metadata().is_dir() || raw_name.ends_with('/');
+            let mut full_path = paths::join_listed_child(&current_dir, raw_name);
+            if is_dir && !full_path.ends_with('/') {
+                full_path.push('/');
+            }
+
+            if is_dir {
+                if recursive && !files_only {
+                    // Needed in both the traversal stack and the returned listing.
+                    stack.push(full_path.clone());
+                    results.push(full_path);
+                } else if recursive {
+                    stack.push(full_path);
+                } else if !files_only {
+                    results.push(full_path);
+                }
+            } else {
+                results.push(full_path);
+            }
+        }
+    }
+
+    results.sort();
+    Ok(results)
+}
+
+/// Deletes a remote file or recursively deletes a remote directory.
+///
+/// Refuses to delete the storage root (`"/"`). When `remote` ends with `/` or
+/// resolves to a directory prefix, all nested objects beneath it are removed
+/// via `Operator::delete_with(...).recursive(true)`. Returns `true` if
+/// anything was deleted, or `false` if the target was already absent with
+/// `force`.
+///
+/// # Errors
+///
+/// Returns [`OpsError`] if the remote path is invalid, nothing exists at the
+/// target (without `force`), or the delete call fails.
+pub async fn delete_path(op: &Operator, remote: &str, force: bool) -> Result<bool, OpsError> {
+    let target = paths::normalize_delete_target(remote)?;
+    let span = tracing::info_span!("delete_path", ?target, force);
+
+    async move {
+        match target {
+            DeleteTarget::Directory(prefix) => delete_directory_prefix(op, &prefix, force).await,
+            DeleteTarget::Path(path) => match op.stat(&path).await {
+                Ok(meta) if meta.is_dir() => {
+                    let prefix = format!("{path}/");
+                    op.delete_with(&prefix)
+                        .recursive(true)
+                        .await
+                        .map_err(|source| storage_err("delete", prefix, source))?;
+                    tracing::debug!("directory delete complete");
+                    Ok(true)
+                }
+                Ok(_) => {
+                    op.delete(&path)
+                        .await
+                        .map_err(|source| storage_err("delete", path, source))?;
+                    tracing::debug!("file delete complete");
+                    Ok(true)
+                }
+                Err(source) if source.kind() == ErrorKind::NotFound => {
+                    let prefix = format!("{path}/");
+                    if remote_prefix_exists(op, &prefix).await? {
+                        op.delete_with(&prefix)
+                            .recursive(true)
+                            .await
+                            .map_err(|err| storage_err("delete", prefix, err))?;
+                        tracing::debug!("virtual directory delete complete");
+                        return Ok(true);
+                    }
+                    if force {
+                        tracing::debug!("remote target already absent; skipping due to --force");
+                        return Ok(false);
+                    }
+                    Err(OpsError::RemoteNotFound { path })
+                }
+                Err(source) => Err(storage_err("delete", path, source)),
+            },
+        }
+    }
+    .instrument(span)
+    .await
+}
+
+async fn delete_directory_prefix(
+    op: &Operator,
+    prefix: &str,
+    force: bool,
+) -> Result<bool, OpsError> {
+    if !remote_prefix_exists(op, prefix).await? {
+        if force {
+            tracing::debug!("remote directory already absent; skipping due to --force");
+            return Ok(false);
+        }
+        return Err(OpsError::RemoteNotFound {
+            path: prefix.to_owned(),
+        });
+    }
+
+    op.delete_with(prefix)
+        .recursive(true)
+        .await
+        .map_err(|source| storage_err("delete", prefix, source))?;
+    tracing::debug!("directory delete complete");
+    Ok(true)
+}
+
+async fn remote_prefix_exists(op: &Operator, prefix: &str) -> Result<bool, OpsError> {
+    match op.stat(prefix).await {
+        Ok(_) => return Ok(true),
+        Err(source) if source.kind() == ErrorKind::NotFound => {}
+        Err(source) => return Err(storage_err("delete", prefix, source)),
+    }
+
+    let mut lister = op
+        .lister_with(prefix)
+        .recursive(true)
+        .limit(1)
+        .await
+        .map_err(|source| storage_err("delete", prefix, source))?;
+
+    let first = lister
+        .try_next()
+        .await
+        .map_err(|source| storage_err("delete", prefix, source))?;
+    Ok(first.is_some())
 }

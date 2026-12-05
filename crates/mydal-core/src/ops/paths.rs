@@ -1,6 +1,6 @@
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
-use crate::ops::OpsError;
+use crate::ops::{DeleteTarget, OpsError};
 
 /// Normalizes a user-supplied remote directory path for OpenDAL `lister_with`.
 ///
@@ -41,6 +41,32 @@ pub fn normalize_remote_object_path(remote: &str) -> Result<String, OpsError> {
     Ok(trimmed.to_owned())
 }
 
+/// Normalizes a remote delete target, rejecting empty or root (`"/"`) paths.
+///
+/// Paths ending with `/` resolve to [`DeleteTarget::Directory`]; other paths
+/// resolve to [`DeleteTarget::Path`] and may match either a file or a
+/// directory prefix.
+///
+/// # Errors
+///
+/// Returns [`OpsError::InvalidRemotePath`] if `remote` is empty or refers to
+/// the storage root (`"/"`).
+pub fn normalize_delete_target(remote: &str) -> Result<DeleteTarget, OpsError> {
+    let trimmed = remote.trim_matches('/');
+    if trimmed.is_empty() {
+        return Err(OpsError::InvalidRemotePath {
+            path: remote.to_owned(),
+            reason: "refusing to delete empty or root remote path",
+        });
+    }
+
+    if remote.ends_with('/') {
+        Ok(DeleteTarget::Directory(format!("{trimmed}/")))
+    } else {
+        Ok(DeleteTarget::Path(trimmed.to_owned()))
+    }
+}
+
 /// Resolves the remote upload destination path.
 ///
 /// If `remote` ends with `/` (or is `"/"`), the file name of `local` is
@@ -79,6 +105,49 @@ pub fn resolve_upload_remote_path(local: &Path, remote: &str) -> Result<String, 
     normalize_remote_object_path(remote)
 }
 
+/// Joins a remote base directory (`"/"`, `"/mydir"`, or `"/mydir/"`) with a
+/// relative local file path using `/` separators for object storage keys.
+///
+/// # Errors
+///
+/// Returns [`OpsError::InvalidRemotePath`] if `remote_dir` is empty or
+/// [`OpsError::InvalidLocalPath`] if `relative_local` contains non-UTF-8
+/// components or has no normal segments.
+pub fn join_remote_dir_path(remote_dir: &str, relative_local: &Path) -> Result<String, OpsError> {
+    if remote_dir.is_empty() {
+        return Err(OpsError::InvalidRemotePath {
+            path: remote_dir.to_owned(),
+            reason: "remote path must not be empty",
+        });
+    }
+
+    let mut segments = Vec::new();
+    for component in relative_local.components() {
+        if let Component::Normal(segment) = component {
+            let text = segment.to_str().ok_or_else(|| OpsError::InvalidLocalPath {
+                path: relative_local.to_path_buf(),
+                reason: "path contains non-UTF-8 characters",
+            })?;
+            segments.push(text);
+        }
+    }
+
+    if segments.is_empty() {
+        return Err(OpsError::InvalidLocalPath {
+            path: relative_local.to_path_buf(),
+            reason: "relative path has no file name",
+        });
+    }
+
+    let rel_joined = segments.join("/");
+    let prefix = remote_dir.trim_matches('/');
+    if prefix.is_empty() {
+        Ok(rel_joined)
+    } else {
+        Ok(format!("{prefix}/{rel_joined}"))
+    }
+}
+
 /// Resolves the local download destination path.
 ///
 /// If `local` is an existing directory (or ends with a path separator), the
@@ -107,5 +176,76 @@ pub fn resolve_download_local_path(remote: &str, local: &Path) -> Result<PathBuf
         Ok(local.join(remote_file_name))
     } else {
         Ok(local.to_path_buf())
+    }
+}
+
+/// Maps a remote object path under `prefix` (normalized via
+/// [`normalize_list_prefix`]) to its destination path inside `local_dir`,
+/// rejecting any path-traversal segments (`..` or root prefixes).
+///
+/// # Errors
+///
+/// Returns [`OpsError::InvalidRemotePath`] if `entry_path` does not sit under
+/// `prefix`, is empty, or contains unsafe path components.
+pub fn resolve_download_dir_entry_path(
+    prefix: &str,
+    entry_path: &str,
+    local_dir: &Path,
+) -> Result<PathBuf, OpsError> {
+    let trimmed_entry = entry_path.trim_start_matches('/');
+    let relative = if prefix.is_empty() {
+        trimmed_entry
+    } else {
+        trimmed_entry
+            .strip_prefix(prefix)
+            .ok_or_else(|| OpsError::InvalidRemotePath {
+                path: entry_path.to_owned(),
+                reason: "remote entry does not match requested directory prefix",
+            })?
+    };
+
+    let relative = relative.trim_start_matches('/');
+    if relative.is_empty() || relative.ends_with('/') {
+        return Err(OpsError::InvalidRemotePath {
+            path: entry_path.to_owned(),
+            reason: "expected a remote file path inside directory",
+        });
+    }
+
+    let mut dest = local_dir.to_path_buf();
+    let mut segment_count = 0usize;
+    for segment in relative.split('/') {
+        if segment.is_empty() || segment == "." {
+            continue;
+        }
+        if segment == ".." || segment.contains('\\') {
+            return Err(OpsError::InvalidRemotePath {
+                path: entry_path.to_owned(),
+                reason: "remote path contains unsafe traversal segment",
+            });
+        }
+        dest.push(segment);
+        segment_count += 1;
+    }
+
+    if segment_count == 0 {
+        return Err(OpsError::InvalidRemotePath {
+            path: entry_path.to_owned(),
+            reason: "remote entry has no relative file path",
+        });
+    }
+
+    Ok(dest)
+}
+
+/// Joins a normalized directory prefix (`""` or `"dir/"`) with a bare child
+/// name returned by backends whose lister emits basenames (such as Dropbox).
+#[must_use]
+pub fn join_listed_child(parent_prefix: &str, child_name: &str) -> String {
+    let trimmed_child = child_name.trim_start_matches('/');
+    if parent_prefix.is_empty() {
+        trimmed_child.to_owned()
+    } else {
+        format!("{parent_prefix}{trimmed_child}")
     }
 }
