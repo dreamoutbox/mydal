@@ -3,6 +3,7 @@ target/
 .github/
 dist/
 localtest/
+local-docker-config/
 docs/
 mydal.toml
 mydal.*.toml
@@ -10,3 +11,4 @@ mydal.*.toml
 PLAN-*.md
 release.sh
 *.log
+crates/mydal-web/screenshots/

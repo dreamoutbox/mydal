@@ -17,8 +17,9 @@
 Requires Rust stable (1.99+ for `mydal-web`; `mydal-core` and `mydal` CLI remain at MSRV 1.91):
 
 ```sh
-MYDAL_WEB_LOGIN_PASSWORD=change-me \
-  cargo run --bin mydal-web -- --config-dir ./localtest --listen 127.0.0.1:3000
+./scripts/run-web-local.sh
+# Or with custom settings:
+MYDAL_WEB_LOGIN_PASSWORD=secret MYDAL_CONFIG_DIR=./localtest ./scripts/run-web-local.sh
 ```
 
 Open `http://127.0.0.1:3000` and sign in with `MYDAL_WEB_LOGIN_PASSWORD`.
@@ -30,7 +31,9 @@ Open `http://127.0.0.1:3000` and sign in with `MYDAL_WEB_LOGIN_PASSWORD`.
 Build the image:
 
 ```sh
-docker build -t mydal-web .
+./scripts/build-web-image.sh
+# Or with custom image name/tag:
+IMAGE_NAME=myuser/mydal-web IMAGE_TAG=0.2.0 ./scripts/build-web-image.sh
 ```
 
 Run with a mounted config directory:
@@ -45,23 +48,23 @@ docker run -d --name mydal-web \
 
 ### Docker Compose
 
-Use `docker-compose.web.yml` to run `mydal-web` standalone:
+Use `scripts/run-web-docker.sh` to start `mydal-web` together with the bundled local RustFS service (`docker-compose.yml` + `docker-compose.web.yml`):
+
+```sh
+./scripts/run-web-docker.sh
+# Or with custom settings / detached:
+MYDAL_CONFIG_DIR=./localtest MYDAL_WEB_LOGIN_PASSWORD=secret ./scripts/run-web-docker.sh -d
+```
+
+Inside the Compose network, configure your RustFS storage endpoint as `http://rustfs:9000`.
+
+To run `mydal-web` standalone without RustFS:
 
 ```sh
 MYDAL_CONFIG_DIR=./localtest \
 MYDAL_WEB_LOGIN_PASSWORD=change-me \
   docker compose -f docker-compose.web.yml up --build
 ```
-
-To test against the bundled local RustFS service at the same time:
-
-```sh
-MYDAL_CONFIG_DIR=./localtest \
-MYDAL_WEB_LOGIN_PASSWORD=change-me \
-  docker compose -f docker-compose.yml -f docker-compose.web.yml up --build
-```
-
-Inside the Compose network, configure your RustFS storage endpoint as `http://rustfs:9000`.
 
 ## Mounted Config Directory Permissions (`:rw` vs `:ro`)
 

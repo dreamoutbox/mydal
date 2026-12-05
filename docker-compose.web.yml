@@ -6,7 +6,7 @@ services:
     ports:
       - "${MYDAL_WEB_PORT:-3000}:3000"
     volumes:
-      - "${MYDAL_CONFIG_DIR:-./examples/config}:/config"
+      - "${MYDAL_CONFIG_DIR:-./local-docker-config}:/config"
     environment:
       - MYDAL_WEB_LOGIN_PASSWORD=${MYDAL_WEB_LOGIN_PASSWORD:?set MYDAL_WEB_LOGIN_PASSWORD}
       - MYDAL_CONFIG_DIR=/config
