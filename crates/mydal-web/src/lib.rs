@@ -2,5 +2,7 @@
 //! and exercise the Topcoat router directly.
 
 pub mod app_state;
+pub mod auth;
 pub mod config;
 pub mod routes;
+pub mod url_encode;

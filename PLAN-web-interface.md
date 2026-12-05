@@ -79,15 +79,15 @@ crates/
 
 ---
 
-### Phase 5: Authentication & Session Management (`MYDAL_WEB_LOGIN_PASSWORD`) [STATUS: TODO]
+### Phase 5: Authentication & Session Management (`MYDAL_WEB_LOGIN_PASSWORD`) [STATUS: DONE]
 - Goal: Protect the web interface with password login backed by `MYDAL_WEB_LOGIN_PASSWORD`, constant-time verification, and Topcoat cookie sessions.
 - Tasks:
-  - [ ] Add `crates/mydal-web/src/auth/password_verifier.rs` (+ `_test.rs`) performing constant-time comparison against SHA-256 digests of `MYDAL_WEB_LOGIN_PASSWORD` and submitted password.
-  - [ ] Add `crates/mydal-web/src/auth/session_store.rs` (+ `_test.rs`) implementing an in-memory `topcoat-session` token store (storing hashed session tokens with TTL expiration and periodic pruning).
-  - [ ] Add `crates/mydal-web/src/auth/login_rate_limiter.rs` (+ `_test.rs`) with a bounded sliding window to throttle repeated failed login attempts.
-  - [ ] Add `crates/mydal-web/src/auth/guard.rs` (`require_auth(cx)`) that validates the active session via Topcoat cookies/sessions, redirects unauthenticated page visits to `/login?next=...` (validating relative-only `next` targets to prevent open redirects), and returns `401` on raw download/API endpoints.
-  - [ ] Build `GET /login`, `POST /login`, and `POST /logout` Topcoat routes with `HttpOnly`, `SameSite=Lax`, and configurable `Secure` cookie attributes.
-  - [ ] Add tests covering valid/invalid passwords, session expiry, logout invalidation, rate limiting, open-redirect rejection, and unauthenticated route blocking.
+  - [x] Add `crates/mydal-web/src/auth/password_verifier.rs` (+ `_test.rs`) performing constant-time comparison against SHA-256 digests of `MYDAL_WEB_LOGIN_PASSWORD` and submitted password.
+  - [x] Add `crates/mydal-web/src/auth/session_store.rs` (+ `_test.rs`) implementing an in-memory `topcoat-session` token store (storing hashed session tokens with TTL expiration and periodic pruning).
+  - [x] Add `crates/mydal-web/src/auth/login_rate_limiter.rs` (+ `_test.rs`) with a bounded sliding window to throttle repeated failed login attempts.
+  - [x] Add `crates/mydal-web/src/auth/guard.rs` (`require_auth(cx)`) that validates the active session via Topcoat cookies/sessions, redirects unauthenticated page visits to `/login?next=...` (validating relative-only `next` targets to prevent open redirects), and returns `401` on raw download/API endpoints.
+  - [x] Build `GET /login`, `POST /login`, and `POST /logout` Topcoat routes with `HttpOnly`, `SameSite=Lax`, and configurable `Secure` cookie attributes.
+  - [x] Add tests covering valid/invalid passwords, session expiry, logout invalidation, rate limiting, open-redirect rejection, and unauthenticated route blocking.
 - Done when: Unauthenticated requests to `/` redirect to `/login`, valid `MYDAL_WEB_LOGIN_PASSWORD` establishes a session cookie, logout clears the session, and all tests + clippy pass.
 
 ---

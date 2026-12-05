@@ -1,6 +1,8 @@
 //! HTTP routes and Topcoat router assembly for `mydal-web`.
 
+mod dashboard;
 mod health;
+mod login;
 mod router;
 
 #[cfg(test)]
