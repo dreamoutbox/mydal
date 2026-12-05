@@ -150,17 +150,17 @@ crates/
 
 ---
 
-### Phase 10: CI Integration, CLI Removal-Safety Verification & Docs [STATUS: TODO]
+### Phase 10: CI Integration, CLI Removal-Safety Verification & Docs [STATUS: DONE]
 - Goal: Wire CI checks for the full workspace, standalone CLI, and Docker image, and document web usage and architecture.
 - Tasks:
-  - [ ] Update `.github/workflows/ci.yml`:
+  - [x] Update `.github/workflows/ci.yml`:
     - Keep `check` and `test` covering all workspace members (`mydal-core`, `mydal`, `mydal-web`).
     - Add a standalone CLI verification step (`cargo check --locked -p mydal` and `cargo nextest run --test-threads 1 --fail-fast -p mydal-core -p mydal`) confirming CLI independence.
     - Add a `docker-build` job on `ubuntu-latest` validating `docker build .`.
     - Fix the latent `docker compose up -d --wait` one-shot `bucket-init` race in `rustfs-integration` by starting `rustfs` with `--wait` and running `bucket-init` via `docker compose run --rm bucket-init`.
-  - [ ] Update `.github/workflows/release.yml` with a decoupled `docker-release` job (depending only on `verify`, running in parallel with CLI binary builds) that builds and pushes the `mydal-web` image to Docker Hub (`${{ secrets.DOCKERHUB_USERNAME }}/mydal-web`, tagged `<version>` and `latest`) using `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN` GitHub secrets, without affecting CLI releases if `mydal-web` is removed.
-  - [ ] Add `docs/web-interface.md` and update `README.md` covering local run, Docker/Compose usage, mounting config dirs (`:rw` vs `:ro`) and UID/permission setup, all `MYDAL_WEB_*` env vars, HTTPS reverse-proxy setup (`MYDAL_WEB_COOKIE_SECURE=true`), required Docker Hub GitHub secrets (`DOCKERHUB_USERNAME`, `DOCKERHUB_TOKEN`), and how to remove `crates/mydal-web` cleanly if desired.
-  - [ ] Run full verification: `cargo fmt --all -- --check`, `cargo clippy --all-targets --all-features -- -D warnings`, `cargo nextest run --test-threads 1 --fail-fast`, `cargo test --doc`, RustFS integration tests, and `docker build`.
+  - [x] Update `.github/workflows/release.yml` with a decoupled `docker-release` job (depending only on `verify`, running in parallel with CLI binary builds) that builds and pushes the `mydal-web` image to Docker Hub (`${{ secrets.DOCKERHUB_USERNAME }}/mydal-web`, tagged `<version>` and `latest`) using `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN` GitHub secrets, without affecting CLI releases if `mydal-web` is removed.
+  - [x] Add `docs/web-interface.md` and update `README.md` covering local run, Docker/Compose usage, mounting config dirs (`:rw` vs `:ro`) and UID/permission setup, all `MYDAL_WEB_*` env vars, HTTPS reverse-proxy setup (`MYDAL_WEB_COOKIE_SECURE=true`), required Docker Hub GitHub secrets (`DOCKERHUB_USERNAME`, `DOCKERHUB_TOKEN`), and how to remove `crates/mydal-web` cleanly if desired.
+  - [x] Run full verification: `cargo fmt --all -- --check`, `cargo clippy --all-targets --all-features -- -D warnings`, `cargo nextest run --test-threads 1 --fail-fast`, `cargo test --doc`, RustFS integration tests, and `docker build`.
 - Done when: All CI checks, tests, RustFS integration tests, Docker build, and docs are complete and verified.
 
 ---

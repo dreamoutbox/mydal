@@ -46,6 +46,12 @@ jobs:
       - name: Run unit tests
         run: cargo nextest run --test-threads 1 --fail-fast
 
+      - name: Verify standalone CLI crate independence
+        run: cargo check --locked -p mydal
+
+      - name: Run standalone CLI and core tests
+        run: cargo nextest run --test-threads 1 --fail-fast -p mydal-core -p mydal
+
   rustfs-integration:
     name: Integration Tests (RustFS)
     runs-on: ubuntu-latest
@@ -58,8 +64,11 @@ jobs:
 
       - uses: taiki-e/install-action@nextest
 
-      - name: Start RustFS and initialize dev bucket
-        run: docker compose up -d --wait
+      - name: Start RustFS
+        run: docker compose up -d --wait rustfs
+
+      - name: Initialize dev bucket
+        run: docker compose run --rm bucket-init
 
       - name: Run RustFS integration tests
         run: cargo nextest run --test-threads 1 --fail-fast --features rustfs-tests
@@ -67,3 +76,20 @@ jobs:
       - name: Tear down RustFS
         if: always()
         run: docker compose down -v
+
+  docker-build:
+    name: Docker Build (mydal-web)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Build mydal-web Docker image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./Dockerfile
+          push: false
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

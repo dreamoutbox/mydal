@@ -96,12 +96,24 @@ This prints (and attempts to open) the Dropbox offline OAuth URL, exchanges the 
 
 For a full step-by-step manual test checklist, see [docs/manual-testing-dropbox.md](docs/manual-testing-dropbox.md).
 
+## Web Interface & Docker (`mydal-web`)
+
+An optional web interface crate (`crates/mydal-web`, built with Topcoat and `mydal-core`) is included for managing multiple storage backends and browsing/uploading/downloading/deleting files in a browser:
+
+```sh
+MYDAL_CONFIG_DIR=./localtest \
+MYDAL_WEB_LOGIN_PASSWORD=change-me \
+  docker compose -f docker-compose.web.yml up --build
+```
+
+`mydal-web` is strictly decoupled from the `mydal` CLI (both depend only on `mydal-core`), so removing `crates/mydal-web` leaves the CLI unaffected. See [docs/web-interface.md](docs/web-interface.md) for environment variables, read-only vs read-write config mounts, reverse-proxy HTTPS setup, and Docker Hub release secrets (`DOCKERHUB_USERNAME`, `DOCKERHUB_TOKEN`).
+
 ## Local Development with RustFS
 
 A Docker Compose setup with [RustFS](https://docs.rustfs.com/) and an idempotent bucket bootstrapper (`mydal-dev`) is included:
 
 ```sh
-docker compose up -d --wait
+docker compose up -d --wait rustfs && docker compose run --rm bucket-init
 ```
 
 - S3 API: `http://localhost:9000` (override with `RUSTFS_PORT`)
