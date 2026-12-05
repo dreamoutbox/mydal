@@ -1686,7 +1686,7 @@ checksum = "743fb55ba31b18fb1ecef6bdc9aa2743314978ac084044301a7eee33fb99a20d"
 
 [[package]]
 name = "mydal"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -1700,7 +1700,7 @@ dependencies = [
 
 [[package]]
 name = "mydal-core"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "bytes",
  "dirs",
@@ -1719,7 +1719,7 @@ dependencies = [
 
 [[package]]
 name = "mydal-web"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "bytes",
