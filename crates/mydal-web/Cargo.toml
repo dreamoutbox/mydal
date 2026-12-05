@@ -1,0 +1,37 @@
+[package]
+name = "mydal-web"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.99"
+license.workspace = true
+
+[[bin]]
+name = "mydal-web"
+path = "src/main.rs"
+
+[features]
+rustfs-tests = ["mydal-core/rustfs-tests"]
+
+[dependencies]
+anyhow.workspace = true
+clap.workspace = true
+mydal-core.workspace = true
+tokio = { workspace = true, features = ["net", "signal"] }
+topcoat = { version = "=0.12.1", default-features = false, features = [
+    "compression",
+    "cookie",
+    "discover",
+    "multipart",
+    "router",
+    "serve",
+    "session",
+    "view",
+] }
+tracing.workspace = true
+tracing-subscriber.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

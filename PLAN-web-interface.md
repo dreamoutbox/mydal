@@ -60,11 +60,11 @@ crates/
 
 ---
 
-### Phase 4: `mydal-web` Crate Scaffold, Runtime Config & Health Endpoint [STATUS: TODO]
+### Phase 4: `mydal-web` Crate Scaffold, Runtime Config & Health Endpoint [STATUS: DONE]
 - Goal: Add `crates/mydal-web` using `tokio-rs/topcoat`, enforce required startup configuration, and expose an unauthenticated `/healthz` endpoint while keeping `mydal` CLI decoupled.
 - Tasks:
-  - [ ] Create `crates/mydal-web/Cargo.toml` (with `rust-version = "1.99"`, `mydal-core.workspace = true`, pinned `topcoat = "=0.12.1"` without the `tailwind` feature, and web-only deps scoped to this crate) and add `"crates/mydal-web"` to root `Cargo.toml` `[workspace].members`.
-  - [ ] Implement `WebConfig` (`crates/mydal-web/src/config/web_config.rs` + `web_config_test.rs`) parsing env vars (plus optional `--config-dir` / `--listen` CLI args):
+  - [x] Create `crates/mydal-web/Cargo.toml` (with `rust-version = "1.99"`, `mydal-core.workspace = true`, pinned `topcoat = "=0.12.1"` without the `tailwind` feature, and web-only deps scoped to this crate) and add `"crates/mydal-web"` to root `Cargo.toml` `[workspace].members`.
+  - [x] Implement `WebConfig` (`crates/mydal-web/src/config/web_config.rs` + `web_config_test.rs`) parsing env vars (plus optional `--config-dir` / `--listen` CLI args):
     - `MYDAL_WEB_LOGIN_PASSWORD` (required, non-empty; fail fast with clear error on startup if unset or blank)
     - `MYDAL_CONFIG_DIR` (defaults to `.`; Dockerfile sets `/config`)
     - `MYDAL_WEB_USE_GLOBAL_CONFIG` (default `false`)
@@ -72,9 +72,9 @@ crates/
     - `MYDAL_WEB_SESSION_TTL_SECS` (default `86400`)
     - `MYDAL_WEB_COOKIE_SECURE` (default `false`)
     - `MYDAL_WEB_MAX_UPLOAD_MB` (default `10240`, i.e. 10 GiB, converted with `u64` byte math for Topcoat's `BodyLimit`)
-  - [ ] Implement `AppState` (`crates/mydal-web/src/app_state.rs`) holding `Arc<StorageManager>` and `WebConfig`, injected into Topcoat request context (`Cx`).
-  - [ ] Wire `crates/mydal-web/src/main.rs` with `tracing_subscriber` + `EnvFilter`, Topcoat `module_router!()`, and `GET /healthz` returning `200 OK`.
-  - [ ] Verify `cargo check -p mydal` and `cargo nextest run --test-threads 1 --fail-fast -p mydal-core -p mydal` pass independently of `mydal-web`.
+  - [x] Implement `AppState` (`crates/mydal-web/src/app_state.rs`) holding `Arc<StorageManager>` and `WebConfig`, injected into Topcoat request context (`Cx`).
+  - [x] Wire `crates/mydal-web/src/main.rs` with `tracing_subscriber` + `EnvFilter`, Topcoat `module_router!()`, and `GET /healthz` returning `200 OK`.
+  - [x] Verify `cargo check -p mydal` and `cargo nextest run --test-threads 1 --fail-fast -p mydal-core -p mydal` pass independently of `mydal-web`.
 - Done when: `mydal-web` compiles, refuses to start when `MYDAL_WEB_LOGIN_PASSWORD` is missing/empty, serves `200 OK` on `GET /healthz` when configured, and all workspace tests + clippy pass.
 
 ---
