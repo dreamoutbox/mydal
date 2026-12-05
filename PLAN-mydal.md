@@ -146,14 +146,14 @@ docs/manual-testing-dropbox.md
         same-dir duplicate, labelled files (`dev`/`prod`), example file skipped, missing global dir.
 - Done when: unit tests pass.
 
-### Phase 6: Operator factory [STATUS: TODO]
+### Phase 6: Operator factory [STATUS: DONE]
 - Goal: Turn a `StorageConfig` into an OpenDAL `Operator`.
 - Tasks:
-  - [ ] S3: bucket, region, optional endpoint, credentials; disable env/profile credential
+  - [x] S3: bucket, region, optional endpoint, credentials; disable env/profile credential
         loading so behavior comes only from mydal config.
-  - [ ] Dropbox: `client_id` = `app_key`, `client_secret` = `app_secret`, `refresh_token`.
-  - [ ] Map OpenDAL errors into core error type with storage-name context.
-  - [ ] Unit tests: operators build for valid configs (no network).
+  - [x] Dropbox: `client_id` = `app_key`, `client_secret` = `app_secret`, `refresh_token`.
+  - [x] Map OpenDAL errors into core error type with storage-name context.
+  - [x] Unit tests: operators build for valid configs (no network).
 - Done when: unit tests pass; manual `Operator::check()` against RustFS succeeds.
 
 ### Phase 7: CLI skeleton with dynamic storage dispatch [STATUS: TODO]

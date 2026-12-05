@@ -2,6 +2,7 @@
 //! and file operations.
 
 pub mod config;
+pub mod operator;
 
 pub use opendal::Operator;
 
