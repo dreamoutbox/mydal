@@ -15,10 +15,19 @@ pub enum ConfigError {
     #[error("failed to read config file '{path}': {source}")]
     ReadFile { path: PathBuf, source: io::Error },
 
+    #[error("failed to write config file '{path}': {source}")]
+    WriteFile { path: PathBuf, source: io::Error },
+
     #[error("failed to parse config file '{path}': {source}")]
     ParseToml {
         path: PathBuf,
         source: toml::de::Error,
+    },
+
+    #[error("failed to edit config file '{path}': {source}")]
+    EditToml {
+        path: PathBuf,
+        source: toml_edit::TomlError,
     },
 
     #[error("duplicate storage '{name}' defined in both '{first_path}' and '{second_path}'")]

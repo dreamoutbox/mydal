@@ -187,10 +187,10 @@ docs/manual-testing-dropbox.md
   - [x] CI: add a job that runs `docker compose up -d --wait` then nextest with `--features rustfs-tests`.
 - Done when: integration tests pass locally and in CI.
 
-### Phase 9: `mydal init` wizard [STATUS: TODO]
+### Phase 9: `mydal init` wizard [STATUS: DONE]
 - Goal: Interactive setup that writes a valid config entry.
 - Tasks:
-  - [ ] Flow (`inquire`):
+  - [x] Flow (`inquire`):
     1. Select storage type (`S3`, `Dropbox`).
     2. Storage name (default `mys3` / `mydropbox`, validated by `StorageName`).
     3. S3: select region (AWS region list + "Custom..."), endpoint (optional, blank = AWS),
@@ -204,11 +204,11 @@ docs/manual-testing-dropbox.md
     8. If location is project and file matches `mydal.*.toml` and `.gitignore` lacks the
        pattern: offer to append it.
     9. Optional connectivity check (`Operator::check()`).
-  - [ ] Pure logic separated from prompts: `InitAnswers` -> `StorageConfig` -> TOML edit.
+  - [x] Pure logic separated from prompts: `InitAnswers` -> `StorageConfig` -> TOML edit.
         Insert/replace `[storage.<name>]` via `toml_edit`, preserving existing comments/entries.
-  - [ ] `.gitignore` helper: detect pattern, append idempotently, create if missing.
-  - [ ] Written files get `0600` on Unix; create global dir if needed.
-  - [ ] Unit tests: answers -> TOML per backend, insert into existing multi-storage file
+  - [x] `.gitignore` helper: detect pattern, append idempotently, create if missing.
+  - [x] Written files get `0600` on Unix; create global dir if needed.
+  - [x] Unit tests: answers -> TOML per backend, insert into existing multi-storage file
         preserving comments, overwrite path, gitignore idempotency, file-name validation.
 - Done when: tests pass; `mydal init` against RustFS produces a config that
   `mydal devs3 upload` uses successfully.

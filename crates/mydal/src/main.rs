@@ -1,6 +1,7 @@
 //! `mydal` CLI entrypoint.
 
 mod cli;
+mod init;
 
 use std::env;
 
@@ -34,9 +35,7 @@ async fn main() -> Result<()> {
 
     let project_dir = cli.config_dir.unwrap_or(cwd);
     match cli.command {
-        TopLevelCommand::Init => {
-            bail!("'mydal init' is not implemented yet");
-        }
+        TopLevelCommand::Init => init::run_init_wizard(&project_dir).await,
         TopLevelCommand::Storage(raw_args) => {
             let registry = StorageRegistry::load(&project_dir)?;
             let dispatch = match resolve_dispatch(&raw_args, &registry) {

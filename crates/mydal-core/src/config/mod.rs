@@ -1,22 +1,29 @@
-//! Storage backend types, validated configuration models, discovery, and TOML parsing.
+//! Storage backend types, validated configuration models, discovery, TOML
+//! parsing, and config file editing.
 
 mod config_file;
 pub mod discovery;
 mod dropbox_config;
 mod error;
+pub mod gitignore;
 mod resolved_storage;
 mod s3_config;
 mod storage_config;
 mod storage_kind;
 mod storage_name;
 mod storage_registry;
+pub mod writer;
 
 #[cfg(test)]
 mod config_file_test;
 #[cfg(test)]
+mod gitignore_test;
+#[cfg(test)]
 mod storage_name_test;
 #[cfg(test)]
 mod storage_registry_test;
+#[cfg(test)]
+mod writer_test;
 
 pub use config_file::ConfigFile;
 pub use dropbox_config::DropboxConfig;
