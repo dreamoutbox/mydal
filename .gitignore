@@ -2,5 +2,6 @@
 /dist
 mydal.*.toml
 !mydal.example.toml
+!examples/config/*
 localtest/
 local-docker-config/

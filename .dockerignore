@@ -12,3 +12,5 @@ PLAN-*.md
 release.sh
 *.log
 crates/mydal-web/screenshots/
+web-screenshots/
+examples/

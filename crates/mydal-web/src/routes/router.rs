@@ -36,10 +36,12 @@ pub fn build_router(state: AppState) -> Router {
         .route(storages::delete_storage_submit)
         .page(dropbox_auth::dropbox_auth_page)
         .route(dropbox_auth::dropbox_auth_submit)
+        .route(files::files_client_script)
         .page(files::files_page)
         .route(files::upload_files)
-        .route(files::create_folder)
+        .route(files::create_directory_submit)
         .route(files::download_file)
+        .route(files::download_bulk)
         .route(files::delete_remote_entry)
         .build()
 }

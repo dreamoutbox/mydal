@@ -1,6 +1,7 @@
 #![cfg(feature = "rustfs-tests")]
 
 use std::env;
+use std::io::{Cursor, Read as _};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use mydal_core::manager::StorageManager;
@@ -12,6 +13,7 @@ use tempfile::TempDir;
 use topcoat::router::header;
 use topcoat::router::request::Request;
 use topcoat::router::{Body, StatusCode, to_bytes};
+use zip::ZipArchive;
 
 fn s3_endpoint() -> String {
     env::var("MYDAL_TEST_S3_ENDPOINT").unwrap_or_else(|_| "http://127.0.0.1:9000".to_owned())
@@ -86,12 +88,13 @@ async fn web_e2e_login_storage_management_and_file_crud_against_rustfs() {
             .starts_with("/?notice=")
     );
 
-    // 3. Connectivity check succeeds.
+    // 3. Connectivity check succeeds and stays on files page when return_to is set.
     let check_req = Request::builder()
         .method("POST")
         .uri("/storages/devs3/check")
         .header(header::COOKIE, &cookie)
-        .body(Body::empty())
+        .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+        .body(Body::from("return_to=%2Fstorages%2Fdevs3%2Ffiles"))
         .unwrap();
     let check_resp = router.handle(check_req).await;
     assert_eq!(check_resp.status(), StatusCode::SEE_OTHER);
@@ -102,17 +105,17 @@ async fn web_e2e_login_storage_management_and_file_crud_against_rustfs() {
             .unwrap()
             .to_str()
             .unwrap()
-            .starts_with("/?notice=")
+            .starts_with("/storages/devs3/files?notice=")
     );
 
-    // 4. Create folder.
+    // 4. Create directory.
     let prefix = unique_prefix();
     let mkdir_req = Request::builder()
         .method("POST")
         .uri("/storages/devs3/mkdir")
         .header(header::COOKIE, &cookie)
         .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
-        .body(Body::from(format!("prefix=&folder_name={prefix}")))
+        .body(Body::from(format!("prefix=&directory_name={prefix}")))
         .unwrap();
     let mkdir_resp = router.handle(mkdir_req).await;
     assert_eq!(mkdir_resp.status(), StatusCode::SEE_OTHER);
@@ -221,7 +224,100 @@ async fn web_e2e_login_storage_management_and_file_crud_against_rustfs() {
     let dl_bytes = to_bytes(dl_resp.into_body(), 1024 * 1024).await.unwrap();
     assert_eq!(dl_bytes.as_ref(), payload.as_slice());
 
-    // 8. Recursively delete test folder via POST /storages/devs3/files/delete.
+    // 7b. Upload a nested file to test bulk ZIP download of file + directory.
+    let nested_payload = b"nested-zip-payload";
+    let mut nested_multipart = Vec::new();
+    nested_multipart.extend_from_slice(
+        format!(
+            "--{boundary}\r\nContent-Disposition: form-data; name=\"prefix\"\r\n\r\n{prefix}/sub/\r\n"
+        )
+        .as_bytes(),
+    );
+    nested_multipart.extend_from_slice(
+        format!(
+            "--{boundary}\r\nContent-Disposition: form-data; name=\"files\"; filename=\"nested.txt\"\r\nContent-Type: text/plain\r\n\r\n"
+        )
+        .as_bytes(),
+    );
+    nested_multipart.extend_from_slice(nested_payload);
+    nested_multipart.extend_from_slice(format!("\r\n--{boundary}--\r\n").as_bytes());
+    let nested_upload_req = Request::builder()
+        .method("POST")
+        .uri("/storages/devs3/upload")
+        .header(header::COOKIE, &cookie)
+        .header(
+            header::CONTENT_TYPE,
+            format!("multipart/form-data; boundary={boundary}"),
+        )
+        .body(Body::from(nested_multipart))
+        .unwrap();
+    assert_eq!(
+        router.handle(nested_upload_req).await.status(),
+        StatusCode::SEE_OTHER
+    );
+
+    // Single-file bulk download streams raw file directly (not zipped).
+    let bulk_single_req = Request::builder()
+        .method("POST")
+        .uri("/storages/devs3/download-bulk")
+        .header(header::COOKIE, &cookie)
+        .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+        .body(Body::from(format!(
+            "prefix={}&targets={}",
+            encode_query_value(&format!("{prefix}/")),
+            encode_query_value(&format!("{prefix}/sample.bin"))
+        )))
+        .unwrap();
+    let bulk_single_resp = router.handle(bulk_single_req).await;
+    assert_eq!(bulk_single_resp.status(), StatusCode::OK);
+    let bulk_single_bytes = to_bytes(bulk_single_resp.into_body(), 1024 * 1024)
+        .await
+        .unwrap();
+    assert_eq!(bulk_single_bytes.as_ref(), payload.as_slice());
+
+    // Multi-target (file + directory) bulk download returns a valid ZIP archive.
+    let bulk_zip_req = Request::builder()
+        .method("POST")
+        .uri("/storages/devs3/download-bulk")
+        .header(header::COOKIE, &cookie)
+        .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+        .body(Body::from(format!(
+            "prefix={}&targets={}&targets={}",
+            encode_query_value(&format!("{prefix}/")),
+            encode_query_value(&format!("{prefix}/sample.bin")),
+            encode_query_value(&format!("{prefix}/sub/"))
+        )))
+        .unwrap();
+    let bulk_zip_resp = router.handle(bulk_zip_req).await;
+    assert_eq!(bulk_zip_resp.status(), StatusCode::OK);
+    assert_eq!(
+        bulk_zip_resp
+            .headers()
+            .get(header::CONTENT_TYPE)
+            .and_then(|v| v.to_str().ok()),
+        Some("application/zip")
+    );
+    let zip_bytes = to_bytes(bulk_zip_resp.into_body(), 2 * 1024 * 1024)
+        .await
+        .unwrap();
+    let mut archive = ZipArchive::new(Cursor::new(zip_bytes.to_vec())).unwrap();
+    let mut sample_buf = Vec::new();
+    archive
+        .by_name("sample.bin")
+        .unwrap()
+        .read_to_end(&mut sample_buf)
+        .unwrap();
+    assert_eq!(sample_buf, payload);
+
+    let mut nested_buf = Vec::new();
+    archive
+        .by_name("sub/nested.txt")
+        .unwrap()
+        .read_to_end(&mut nested_buf)
+        .unwrap();
+    assert_eq!(nested_buf.as_slice(), nested_payload);
+
+    // 8. Recursively delete test directory via POST /storages/devs3/files/delete.
     let delete_req = Request::builder()
         .method("POST")
         .uri("/storages/devs3/files/delete")

@@ -1,14 +1,16 @@
 use mydal_core::config::{
     RedactedStorageDetails, RedactedStorageSummary, StorageKind, StorageName,
 };
+use serde::Deserialize;
 use topcoat::Result;
 use topcoat::context::Cx;
+use topcoat::router::content::Form;
 use topcoat::router::error::SeeOther;
 use topcoat::router::{page, path_param, query_params, route};
 use topcoat::view::{View, component, view};
 
 use crate::app_state::app_state;
-use crate::auth::require_page_auth;
+use crate::auth::{require_page_auth, sanitize_next_path};
 use crate::ui::{FlashMessage, app_shell, redirect_with_error, redirect_with_notice};
 
 path_param!(name: StorageName else not_found);
@@ -17,6 +19,12 @@ path_param!(name: StorageName else not_found);
 struct DashboardQuery {
     notice: Option<String>,
     error: Option<String>,
+}
+
+#[derive(Deserialize)]
+pub struct CheckStorageForm {
+    #[serde(default)]
+    return_to: String,
 }
 
 /// Renders the multi-storage overview dashboard at `/`.
@@ -229,21 +237,22 @@ pub async fn reload_storages(cx: &Cx) -> Result<SeeOther> {
     }
 }
 
-/// Runs a live connectivity check for `{name}` and redirects back to `/` with
-/// the outcome.
+/// Runs a live connectivity check for `{name}` and redirects back to the
+/// originating page (`return_to`, defaulting to `/`) with the outcome.
 #[route(POST "/storages/{name}/check")]
-pub async fn check_storage(cx: &Cx) -> Result<SeeOther> {
+pub async fn check_storage(cx: &Cx, form: Option<Form<CheckStorageForm>>) -> Result<SeeOther> {
     require_page_auth(cx).await?;
 
+    let return_to = sanitize_next_path(form.as_ref().map(|f| f.return_to.as_str()));
     let storage_name = name(cx)?;
     let state = app_state(cx);
     match state.manager.check_connectivity(storage_name).await {
         Ok(()) => Ok(redirect_with_notice(
-            "/",
+            &return_to,
             &format!("Connectivity check succeeded for '{storage_name}'."),
         )),
         Err(err) => Ok(redirect_with_error(
-            "/",
+            &return_to,
             &format!("Connectivity check failed for '{storage_name}': {err}"),
         )),
     }

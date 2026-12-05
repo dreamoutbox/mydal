@@ -281,5 +281,63 @@ secret_access_key = "PROD_SECRET"
         .unwrap()
         .to_str()
         .unwrap();
-    assert!(check_loc.contains("error="));
+    assert!(check_loc.starts_with("/?error="));
+
+    // Connectivity check with return_to stays on the originating files page.
+    let check_from_files = Request::builder()
+        .method("POST")
+        .uri("/storages/devs3/check")
+        .header(header::COOKIE, &cookie)
+        .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+        .body(Body::from(
+            "return_to=%2Fstorages%2Fdevs3%2Ffiles%3Fpath%3Ddocs%252F",
+        ))
+        .unwrap();
+    let check_files_resp = router.handle(check_from_files).await;
+    assert_eq!(check_files_resp.status(), StatusCode::SEE_OTHER);
+    let check_files_loc = check_files_resp
+        .headers()
+        .get(header::LOCATION)
+        .unwrap()
+        .to_str()
+        .unwrap();
+    assert!(
+        check_files_loc.starts_with("/storages/devs3/files?path=docs%2F&error="),
+        "expected redirect back to files page, got '{check_files_loc}'"
+    );
+
+    // Open-redirect return_to falls back safely to "/".
+    let check_evil = Request::builder()
+        .method("POST")
+        .uri("/storages/devs3/check")
+        .header(header::COOKIE, &cookie)
+        .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+        .body(Body::from("return_to=https%3A%2F%2Fevil.example"))
+        .unwrap();
+    let check_evil_loc = router
+        .handle(check_evil)
+        .await
+        .headers()
+        .get(header::LOCATION)
+        .unwrap()
+        .to_str()
+        .unwrap()
+        .to_owned();
+    assert!(check_evil_loc.starts_with("/?error="));
+
+    // Files client script asset is served with JavaScript content type.
+    let js_req = Request::builder()
+        .method("GET")
+        .uri("/assets/files.js")
+        .body(Body::empty())
+        .unwrap();
+    let js_resp = router.handle(js_req).await;
+    assert_eq!(js_resp.status(), StatusCode::OK);
+    let js_ct = js_resp
+        .headers()
+        .get(header::CONTENT_TYPE)
+        .unwrap()
+        .to_str()
+        .unwrap();
+    assert!(js_ct.contains("javascript"));
 }

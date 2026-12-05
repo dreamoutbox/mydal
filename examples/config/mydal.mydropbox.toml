@@ -1,0 +1,5 @@
+[storage.mydropbox]
+type = "dropbox"
+app_key = ""
+app_secret = ""
+refresh_token = ""

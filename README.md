@@ -96,12 +96,41 @@ This prints (and attempts to open) the Dropbox offline OAuth URL, exchanges the 
 
 For a full step-by-step manual test checklist, see [docs/manual-testing-dropbox.md](docs/manual-testing-dropbox.md).
 
-## Web Interface & Docker (`mydal-web`)
+## Web Interface (`mydal-web`)
 
-An optional web interface crate (`crates/mydal-web`, built with Topcoat and `mydal-core`) is included for managing multiple storage backends and browsing/uploading/downloading/deleting files in a browser:
+<img src="web-screenshots/index.png" alt="web dashboard index page" width="600">
+
+An optional web interface crate (`crates/mydal-web`, built with Topcoat and `mydal-core`) is included for managing multiple storage backends and browsing/uploading/downloading/deleting files in a browser.
+
+Example `docker-compose.yml`:
+
+```yaml
+services:
+  mydal-web:
+    image: dreamoutbox/mydal-web:latest
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./config:/config # mount directory containing mydal.toml / mydal.<label>.toml (add :ro for read-only)
+    environment:
+      - MYDAL_WEB_LOGIN_PASSWORD=change-me
+      - MYDAL_CONFIG_DIR=/config
+      - MYDAL_WEB_LISTEN=0.0.0.0:3000
+      - MYDAL_WEB_COOKIE_SECURE=false # set true behind HTTPS reverse proxy
+      - MYDAL_WEB_MAX_UPLOAD_MB=10240
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://127.0.0.1:3000/healthz"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
+    restart: unless-stopped
+```
+
+Or build and run directly from this repository:
 
 ```sh
-MYDAL_CONFIG_DIR=./localtest \
+MYDAL_CONFIG_DIR=./local-docker-config \
 MYDAL_WEB_LOGIN_PASSWORD=change-me \
   docker compose -f docker-compose.web.yml up --build
 ```

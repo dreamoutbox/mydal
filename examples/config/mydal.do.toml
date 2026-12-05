@@ -1,0 +1,7 @@
+[storage.mydo]
+type = "s3"
+bucket = ""
+region = "sgp1"
+endpoint = "sgp1.digitaloceanspaces.com"
+access_key_id = ""
+secret_access_key = ""

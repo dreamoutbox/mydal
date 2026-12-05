@@ -1,0 +1,7 @@
+[storage.rustfsv2]
+type = "s3"
+bucket = "mydal-dev"
+region = "us-east-1"
+endpoint = "http://rustfs:9000"
+access_key_id = "rustfsadmin"
+secret_access_key = "rustfsadmin"

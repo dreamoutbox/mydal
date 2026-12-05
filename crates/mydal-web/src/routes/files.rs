@@ -6,26 +6,29 @@ use http_body::Frame;
 use http_body_util::StreamBody;
 use mydal_core::config::StorageName;
 use mydal_core::ops::paths;
-use mydal_core::ops::{self, OpsError, RemoteEntry};
+use mydal_core::ops::{self, ByteChunkStream, OpsError, RemoteEntry};
 use serde::Deserialize;
 use topcoat::Result;
 use topcoat::context::Cx;
-use topcoat::router::content::Form;
 use topcoat::router::content::multipart::Multipart;
+use topcoat::router::content::{Form, Js, RawForm};
 use topcoat::router::error::{SeeOther, bad_request, not_found};
 use topcoat::router::header::{self, HeaderValue};
-use topcoat::router::response::Response;
+use topcoat::router::response::{IntoResponse, Response};
 use topcoat::router::{Body, BodyLimit, StatusCode, page, path_param, query_params, route};
 use topcoat::view::{View, component, view};
 
 use crate::app_state::app_state;
+use crate::archive::{self, ArchiveError};
 use crate::auth::{require_api_auth, require_page_auth};
 use crate::routes::file_format::{
     build_breadcrumbs, content_disposition_attachment, format_bytes, parent_prefix,
     sanitize_upload_remote_path,
 };
 use crate::ui::{FlashMessage, app_shell, redirect_with_error, redirect_with_notice};
-use crate::url_encode::encode_query_value;
+use crate::url_encode::{decode_form_pairs, encode_query_value};
+
+const FILES_CLIENT_JS: &str = include_str!("files_client.js");
 
 path_param!(name: StorageName else not_found);
 
@@ -45,7 +48,8 @@ struct DownloadQuery {
 pub struct MkdirForm {
     #[serde(default)]
     prefix: String,
-    folder_name: String,
+    #[serde(alias = "folder_name")]
+    directory_name: String,
 }
 
 #[derive(Deserialize)]
@@ -55,8 +59,16 @@ pub struct DeleteEntryForm {
     target: String,
 }
 
-/// Renders the directory/file browser for `{name}` with upload, folder
-/// creation, download, and delete controls.
+/// Serves the small progressive-enhancement JavaScript used by the files page
+/// (upload picker preview, new-directory prompt, and bulk-select controls).
+#[route(GET "/assets/files.js")]
+pub async fn files_client_script(cx: &Cx) -> Result<Js<&'static str>> {
+    let _ = cx; // Unused; required by Topcoat's #[route] signature.
+    Ok(Js(FILES_CLIENT_JS))
+}
+
+/// Renders the directory/file browser for `{name}` with left-aligned upload,
+/// new-directory, and bulk-download actions.
 #[page("/storages/{name}/files")]
 pub async fn files_page(cx: &Cx) -> Result<impl View> {
     require_page_auth(cx).await?;
@@ -101,11 +113,13 @@ pub async fn files_page(cx: &Cx) -> Result<impl View> {
     let parent = parent_prefix(&prefix);
     let max_upload_label = format_bytes(state.config.max_upload_bytes());
     let storage_str = storage_name.to_string();
+    let current_files_url = files_url(storage_name.as_str(), &prefix);
     let root_href = format!("/storages/{storage_name}/files");
     let edit_href = format!("/storages/{storage_name}/edit");
     let check_action = format!("/storages/{storage_name}/check");
     let upload_action = format!("/storages/{storage_name}/upload");
     let mkdir_action = format!("/storages/{storage_name}/mkdir");
+    let bulk_download_action = format!("/storages/{storage_name}/download-bulk");
     let source_file = summary
         .source_file_name()
         .unwrap_or("mydal.toml")
@@ -123,6 +137,7 @@ pub async fn files_page(cx: &Cx) -> Result<impl View> {
                 </div>
                 <div class="flex items-center gap-2">
                     <form method="post" action=(check_action)>
+                        <input type="hidden" name="return_to" value=(current_files_url.as_str())>
                         <button
                             type="submit"
                             class="rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800"
@@ -152,67 +167,103 @@ pub async fn files_page(cx: &Cx) -> Result<impl View> {
                 }
             </nav>
 
-            <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+            <div class="space-y-3">
+                <div class="flex flex-wrap items-center justify-start gap-2">
+                    <button
+                        id="upload-trigger-btn"
+                        type="button"
+                        class="rounded-lg bg-indigo-600 px-3.5 py-2 text-xs font-medium text-white hover:bg-indigo-500 transition-colors"
+                    >
+                        "Upload files"
+                    </button>
+                    <button
+                        id="mkdir-trigger-btn"
+                        type="button"
+                        class="rounded-lg border border-slate-700 bg-slate-800 px-3.5 py-2 text-xs font-medium text-slate-200 hover:bg-slate-700 transition-colors"
+                    >
+                        "New directory"
+                    </button>
+                    <button
+                        id="download-selected-btn"
+                        type="submit"
+                        form="bulk-download-form"
+                        disabled=(true)
+                        class="rounded-lg border border-slate-700 bg-slate-900 px-3.5 py-2 text-xs font-medium text-slate-200 hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                    >
+                        "Download selected"
+                    </button>
+                    <span class="text-xs text-slate-500 ml-1">
+                        "Max upload: " (max_upload_label.as_str())
+                    </span>
+                </div>
+
                 <form
+                    id="upload-form"
                     method="post"
                     action=(upload_action)
                     enctype="multipart/form-data"
-                    class="lg:col-span-2 rounded-xl border border-slate-800 bg-slate-900/70 p-4 flex flex-col sm:flex-row sm:items-end gap-3"
+                    class="hidden"
                 >
                     <input type="hidden" name="prefix" value=(prefix.as_str())>
-                    <div class="flex-1 min-w-0">
-                        <label for="upload-files" class="block text-xs font-medium text-slate-300">
-                            "Upload files (max " (max_upload_label.as_str()) ")"
-                        </label>
-                        <input
-                            id="upload-files"
-                            name="files"
-                            type="file"
-                            multiple=(true)
-                            required=(true)
-                            class="mt-1.5 block w-full text-xs text-slate-300 file:mr-3 file:rounded-lg file:border-0 file:bg-slate-800 file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-slate-200 hover:file:bg-slate-700"
-                        >
-                    </div>
-                    <button
-                        type="submit"
-                        class="shrink-0 rounded-lg bg-indigo-600 px-4 py-2 text-xs font-medium text-white hover:bg-indigo-500"
+                    <input
+                        id="upload-files-input"
+                        name="files"
+                        type="file"
+                        multiple=(true)
                     >
-                        "Upload"
-                    </button>
                 </form>
 
-                <form
-                    method="post"
-                    action=(mkdir_action)
-                    class="rounded-xl border border-slate-800 bg-slate-900/70 p-4 flex items-end gap-2"
-                >
+                <form id="mkdir-form" method="post" action=(mkdir_action) class="hidden">
                     <input type="hidden" name="prefix" value=(prefix.as_str())>
-                    <div class="flex-1 min-w-0">
-                        <label for="folder_name" class="block text-xs font-medium text-slate-300">
-                            "New folder"
-                        </label>
-                        <input
-                            id="folder_name"
-                            name="folder_name"
-                            type="text"
-                            required=(true)
-                            placeholder="folder-name"
-                            class="mt-1.5 block w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs text-white placeholder-slate-500 focus:border-indigo-500 focus:outline-none"
-                        >
-                    </div>
-                    <button
-                        type="submit"
-                        class="shrink-0 rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-700"
-                    >
-                        "Create"
-                    </button>
+                    <input id="mkdir-directory-name" type="hidden" name="directory_name" value="">
                 </form>
+
+                <form id="bulk-download-form" method="post" action=(bulk_download_action) class="hidden">
+                    <input type="hidden" name="prefix" value=(prefix.as_str())>
+                </form>
+
+                <section
+                    id="upload-preview-card"
+                    class="hidden rounded-xl border border-indigo-500/40 bg-slate-900/90 p-4 space-y-3"
+                >
+                    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-slate-800 pb-2.5">
+                        <div>
+                            <h2 class="text-sm font-semibold text-white">"Files ready to upload"</h2>
+                            <p id="upload-preview-summary" class="text-xs text-slate-400"></p>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <button
+                                id="upload-cancel-btn"
+                                type="button"
+                                class="rounded-lg border border-slate-700 px-3 py-1.5 text-xs font-medium text-slate-300 hover:bg-slate-800"
+                            >
+                                "Cancel"
+                            </button>
+                            <button
+                                type="submit"
+                                form="upload-form"
+                                class="rounded-lg bg-indigo-600 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-indigo-500"
+                            >
+                                "Confirm upload"
+                            </button>
+                        </div>
+                    </div>
+                    <ul id="upload-preview-list" class="divide-y divide-slate-800/70 max-h-60 overflow-y-auto"></ul>
+                </section>
             </div>
 
             <div class="overflow-x-auto rounded-xl border border-slate-800 bg-slate-900/60">
                 <table class="min-w-full divide-y divide-slate-800 text-sm">
                     <thead class="bg-slate-900/90 text-xs uppercase tracking-wider text-slate-400">
                         <tr>
+                            <th class="w-10 px-4 py-3 text-left">
+                                <input
+                                    id="select-all-entries"
+                                    type="checkbox"
+                                    aria-label="Select all entries"
+                                    class="h-4 w-4 rounded border-slate-600 bg-slate-950 text-indigo-600 focus:ring-indigo-500"
+                                >
+                            </th>
                             <th class="px-4 py-3 text-left font-medium">"Name"</th>
                             <th class="px-4 py-3 text-right font-medium">"Size"</th>
                             <th class="px-4 py-3 text-left font-medium hidden sm:table-cell">"Last modified"</th>
@@ -228,7 +279,7 @@ pub async fn files_page(cx: &Cx) -> Result<impl View> {
                         }
                         if entries.is_empty() {
                             <tr>
-                                <td colspan="4" class="px-4 py-8 text-center text-sm text-slate-500">
+                                <td colspan="5" class="px-4 py-8 text-center text-sm text-slate-500">
                                     "This directory is empty."
                                 </td>
                             </tr>
@@ -244,6 +295,8 @@ pub async fn files_page(cx: &Cx) -> Result<impl View> {
                     </tbody>
                 </table>
             </div>
+
+            <script src="/assets/files.js" defer=(true)></script>
         )
     })
 }
@@ -267,6 +320,7 @@ async fn parent_row(cx: &Cx, storage_name: &str, parent_dir: &str) -> Result<imp
     let href = files_url(storage_name, parent_dir);
     Ok(view! {
         <tr class="hover:bg-slate-800/40">
+            <td class="px-4 py-2.5"></td>
             <td class="px-4 py-2.5 font-mono" colspan="4">
                 <a href=(href) class="text-indigo-300 hover:text-indigo-200">"../"</a>
             </td>
@@ -293,9 +347,20 @@ async fn entry_row(
         .map(format_bytes)
         .unwrap_or_else(|| "-".to_owned());
     let modified_display = entry.last_modified.as_deref().unwrap_or("-");
+    let checkbox_label = format!("Select {}", entry.name);
 
     Ok(view! {
         <tr class="hover:bg-slate-800/40">
+            <td class="w-10 px-4 py-2.5">
+                <input
+                    type="checkbox"
+                    form="bulk-download-form"
+                    name="targets"
+                    value=(entry.path.as_str())
+                    aria-label=(checkbox_label)
+                    class="entry-select-checkbox h-4 w-4 rounded border-slate-600 bg-slate-950 text-indigo-600 focus:ring-indigo-500"
+                >
+            </td>
             <td class="px-4 py-2.5 font-mono text-slate-200">
                 if entry.is_dir {
                     <a href=(dir_href) class="text-indigo-300 hover:text-indigo-200 font-medium">
@@ -441,24 +506,27 @@ pub async fn upload_files(cx: &Cx, mut multipart: Multipart) -> Result<SeeOther>
     ))
 }
 
-/// Creates a new remote folder inside the current directory prefix.
+/// Creates a new remote directory inside the current directory prefix.
 #[route(POST "/storages/{name}/mkdir")]
-pub async fn create_folder(cx: &Cx, Form(form): Form<MkdirForm>) -> Result<SeeOther> {
+pub async fn create_directory_submit(cx: &Cx, Form(form): Form<MkdirForm>) -> Result<SeeOther> {
     require_page_auth(cx).await?;
 
     let storage_name = name(cx)?;
     let prefix = paths::normalize_list_prefix(&form.prefix);
     let back = files_url(storage_name.as_str(), &prefix);
 
-    let folder_trimmed = form.folder_name.trim().trim_matches('/');
-    if folder_trimmed.is_empty() {
-        return Ok(redirect_with_error(&back, "Folder name must not be empty."));
+    let dir_trimmed = form.directory_name.trim().trim_matches('/');
+    if dir_trimmed.is_empty() {
+        return Ok(redirect_with_error(
+            &back,
+            "Directory name must not be empty.",
+        ));
     }
 
     let remote_dir = if prefix.is_empty() {
-        format!("{folder_trimmed}/")
+        format!("{dir_trimmed}/")
     } else {
-        format!("{prefix}{folder_trimmed}/")
+        format!("{prefix}{dir_trimmed}/")
     };
 
     let state = app_state(cx);
@@ -470,13 +538,14 @@ pub async fn create_folder(cx: &Cx, Form(form): Form<MkdirForm>) -> Result<SeeOt
     match ops::create_directory(&op, &remote_dir).await {
         Ok(()) => Ok(redirect_with_notice(
             &back,
-            &format!("Created folder '{folder_trimmed}/'."),
+            &format!("Created directory '{dir_trimmed}/'."),
         )),
         Err(err) => Ok(redirect_with_error(&back, &err.to_string())),
     }
 }
 
-/// Streams a remote file directly to the browser without writing to local disk.
+/// Streams a single remote file directly to the browser without writing to
+/// local disk.
 #[route(GET "/storages/{name}/download")]
 pub async fn download_file(cx: &Cx) -> Result<Response> {
     require_api_auth(cx).await?;
@@ -496,40 +565,67 @@ pub async fn download_file(cx: &Cx) -> Result<Response> {
         .operator(storage_name)
         .map_err(|_| not_found())?;
 
-    let dl = match ops::open_download_stream(&op, remote_path).await {
-        Ok(stream) => stream,
-        Err(OpsError::RemoteNotFound { .. }) => return Err(not_found().into()),
-        Err(OpsError::InvalidRemotePath { reason, .. }) => {
-            return Err(bad_request(reason).into());
+    stream_single_object(&op, remote_path).await
+}
+
+/// Downloads one or more selected files and/or directories:
+/// - Single regular file: streams directly without zipping.
+/// - Single directory or multiple selections: archives into a temporary `.zip`
+///   file on disk and streams it to the browser, cleaning up automatically when
+///   done.
+#[route(POST "/storages/{name}/download-bulk")]
+pub async fn download_bulk(cx: &Cx, RawForm(raw): RawForm) -> Result<Response> {
+    require_page_auth(cx).await?;
+
+    let storage_name = name(cx)?;
+    let mut raw_prefix = String::new();
+    let mut targets = Vec::new();
+    for (key, value) in decode_form_pairs(&raw) {
+        let trimmed = value.trim();
+        if key == "prefix" {
+            raw_prefix = trimmed.to_owned();
+        } else if key == "targets" && !trimmed.is_empty() {
+            targets.push(trimmed.to_owned());
         }
-        Err(err) => return Err(topcoat::Error::from(err)),
-    };
-
-    let content_type = dl
-        .entry
-        .content_type
-        .as_deref()
-        .unwrap_or("application/octet-stream");
-    let disposition = content_disposition_attachment(&dl.entry.name);
-
-    let frame_stream = dl.stream.map_ok(Frame::data);
-    let body = Body::new(StreamBody::new(frame_stream));
-
-    let mut builder = Response::builder()
-        .status(StatusCode::OK)
-        .header(
-            header::CONTENT_TYPE,
-            HeaderValue::from_str(content_type)
-                .unwrap_or_else(|_| HeaderValue::from_static("application/octet-stream")),
-        )
-        .header(header::CONTENT_DISPOSITION, disposition)
-        .header(header::X_CONTENT_TYPE_OPTIONS, "nosniff");
-
-    if let Some(size) = dl.entry.size {
-        builder = builder.header(header::CONTENT_LENGTH, size.to_string());
     }
 
-    builder.body(body).map_err(topcoat::Error::from)
+    let prefix = paths::normalize_list_prefix(&raw_prefix);
+    let back = files_url(storage_name.as_str(), &prefix);
+
+    if targets.is_empty() {
+        return redirect_with_error(&back, "Select at least one file or directory to download.")
+            .into_response(cx);
+    }
+
+    let state = app_state(cx);
+    let op = match state.manager.operator(storage_name) {
+        Ok(op) => op,
+        Err(err) => return redirect_with_error(&back, &err.to_string()).into_response(cx),
+    };
+
+    if targets.len() == 1 && !targets[0].ends_with('/') {
+        return stream_single_object(&op, &targets[0]).await;
+    }
+
+    let zip_dl =
+        match archive::build_zip_archive(&op, storage_name.as_str(), &prefix, &targets).await {
+            Ok(dl) => dl,
+            Err(ArchiveError::EmptySelection) => {
+                return redirect_with_error(&back, "No files found in the selected items.")
+                    .into_response(cx);
+            }
+            Err(err) => {
+                return redirect_with_error(&back, &format!("Bulk download failed: {err}"))
+                    .into_response(cx);
+            }
+        };
+
+    build_download_response(
+        "application/zip",
+        &zip_dl.file_name,
+        Some(zip_dl.size),
+        zip_dl.stream,
+    )
 }
 
 /// Deletes a remote file or recursively deletes a remote directory (refusing
@@ -562,6 +658,51 @@ pub async fn delete_remote_entry(cx: &Cx, Form(form): Form<DeleteEntryForm>) -> 
         )),
         Err(err) => Ok(redirect_with_error(&back, &err.to_string())),
     }
+}
+
+async fn stream_single_object(op: &mydal_core::Operator, remote_path: &str) -> Result<Response> {
+    let dl = match ops::open_download_stream(op, remote_path).await {
+        Ok(stream) => stream,
+        Err(OpsError::RemoteNotFound { .. }) => return Err(not_found().into()),
+        Err(OpsError::InvalidRemotePath { reason, .. }) => {
+            return Err(bad_request(reason).into());
+        }
+        Err(err) => return Err(topcoat::Error::from(err)),
+    };
+
+    let content_type = dl
+        .entry
+        .content_type
+        .as_deref()
+        .unwrap_or("application/octet-stream");
+    build_download_response(content_type, &dl.entry.name, dl.entry.size, dl.stream)
+}
+
+fn build_download_response(
+    content_type: &str,
+    file_name: &str,
+    size: Option<u64>,
+    stream: ByteChunkStream,
+) -> Result<Response> {
+    let disposition = content_disposition_attachment(file_name);
+    let frame_stream = stream.map_ok(Frame::data);
+    let body = Body::new(StreamBody::new(frame_stream));
+
+    let mut builder = Response::builder()
+        .status(StatusCode::OK)
+        .header(
+            header::CONTENT_TYPE,
+            HeaderValue::from_str(content_type)
+                .unwrap_or_else(|_| HeaderValue::from_static("application/octet-stream")),
+        )
+        .header(header::CONTENT_DISPOSITION, disposition)
+        .header(header::X_CONTENT_TYPE_OPTIONS, "nosniff");
+
+    if let Some(len) = size {
+        builder = builder.header(header::CONTENT_LENGTH, len.to_string());
+    }
+
+    builder.body(body).map_err(topcoat::Error::from)
 }
 
 fn files_url(storage_name: &str, prefix: &str) -> String {

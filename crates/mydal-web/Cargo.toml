@@ -23,6 +23,8 @@ mydal-core.workspace = true
 serde.workspace = true
 sha2 = "0.10"
 subtle = "2.6"
+tempfile.workspace = true
+thiserror.workspace = true
 tokio = { workspace = true, features = ["net", "signal"] }
 topcoat = { version = "=0.12.1", default-features = false, features = [
     "compression",
@@ -36,9 +38,10 @@ topcoat = { version = "=0.12.1", default-features = false, features = [
 ] }
 tracing.workspace = true
 tracing-subscriber.workspace = true
+zip = { version = "9.9", default-features = false, features = ["deflate-flate2"] }
 
 [dev-dependencies]
-tempfile.workspace = true
+opendal = { version = "=0.59.5", default-features = false, features = ["services-memory"] }
 
 [lints]
 workspace = true
