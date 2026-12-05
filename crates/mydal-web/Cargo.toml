@@ -14,7 +14,11 @@ rustfs-tests = ["mydal-core/rustfs-tests"]
 
 [dependencies]
 anyhow.workspace = true
+bytes.workspace = true
 clap.workspace = true
+futures.workspace = true
+http-body = "1"
+http-body-util = "0.1"
 mydal-core.workspace = true
 serde.workspace = true
 sha2 = "0.10"

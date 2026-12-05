@@ -1713,7 +1713,11 @@ name = "mydal-web"
 version = "0.2.0"
 dependencies = [
  "anyhow",
+ "bytes",
  "clap",
+ "futures",
+ "http-body",
+ "http-body-util",
  "mydal-core",
  "serde",
  "sha2 0.10.9",

@@ -6,7 +6,7 @@ use topcoat::session::{SessionLifetime, SessionTokenStore};
 
 use crate::app_state::AppState;
 use crate::auth::AppCookieTokenStore;
-use crate::routes::{dashboard, dropbox_auth, health, login, storages};
+use crate::routes::{dashboard, dropbox_auth, files, health, login, storages};
 
 /// Builds the Topcoat [`Router`] configured with shared [`AppState`], cookie
 /// sessions, and all registered routes.
@@ -36,5 +36,10 @@ pub fn build_router(state: AppState) -> Router {
         .route(storages::delete_storage_submit)
         .page(dropbox_auth::dropbox_auth_page)
         .route(dropbox_auth::dropbox_auth_submit)
+        .page(files::files_page)
+        .route(files::upload_files)
+        .route(files::create_folder)
+        .route(files::download_file)
+        .route(files::delete_remote_entry)
         .build()
 }

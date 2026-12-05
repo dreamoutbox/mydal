@@ -117,17 +117,17 @@ crates/
 
 ---
 
-### Phase 8: Web File Browser & CRUD Operations [STATUS: TODO]
+### Phase 8: Web File Browser & CRUD Operations [STATUS: DONE]
 - Goal: Provide full file and directory browsing, streaming upload/download, folder creation, and deletion per storage backend.
 - Tasks:
-  - [ ] Build `GET /storages/{name}/files` (with optional `path` prefix query param) using `mydal_core::ops::list_entries`:
+  - [x] Build `GET /storages/{name}/files` (with optional `path` prefix query param) using `mydal_core::ops::list_entries`:
     - Breadcrumb navigation (`/` -> nested folders) with safe path normalization.
     - Folder-first table listing name, size, last-modified timestamp, download link (files), and delete action.
-  - [ ] Build `POST /storages/{name}/upload` using Topcoat's `Multipart` extractor streaming directly into `mydal_core::ops::upload_stream`, supporting single/multiple files (and optional relative paths) up to `MYDAL_WEB_MAX_UPLOAD_MB` (default 10 GiB) with bounded constant memory.
-  - [ ] Build `POST /storages/{name}/mkdir` calling `mydal_core::ops::create_directory`.
-  - [ ] Build `GET /storages/{name}/download` streaming directly from `mydal_core::ops::open_download_stream` into a streaming Topcoat `Response<Body>` with `Content-Type`, `Content-Length` (when available), and sanitized `Content-Disposition: attachment`.
-  - [ ] Build `POST /storages/{name}/delete` calling `mydal_core::ops::delete_path` for both files and recursive directories (with confirmation UI; refusing root `/` deletion).
-  - [ ] Add `crates/mydal-web/tests/web_rustfs.rs` (gated by `rustfs-tests` feature) testing end-to-end login, adding an S3 storage pointing at RustFS, mkdir, upload, list, download (byte-for-byte check), and delete.
+  - [x] Build `POST /storages/{name}/upload` using Topcoat's `Multipart` extractor streaming directly into `mydal_core::ops::upload_stream`, supporting single/multiple files (and optional relative paths) up to `MYDAL_WEB_MAX_UPLOAD_MB` (default 10 GiB) with bounded constant memory.
+  - [x] Build `POST /storages/{name}/mkdir` calling `mydal_core::ops::create_directory`.
+  - [x] Build `GET /storages/{name}/download` streaming directly from `mydal_core::ops::open_download_stream` into a streaming Topcoat `Response<Body>` with `Content-Type`, `Content-Length` (when available), and sanitized `Content-Disposition: attachment`.
+  - [x] Build `POST /storages/{name}/files/delete` calling `mydal_core::ops::delete_path` for both files and recursive directories (with confirmation UI; refusing root `/` deletion).
+  - [x] Add `crates/mydal-web/tests/web_rustfs.rs` (gated by `rustfs-tests` feature) testing end-to-end login, adding an S3 storage pointing at RustFS, mkdir, upload, list, download (byte-for-byte check), and delete.
 - Done when: All file CRUD operations work across configured storage backends via streaming I/O, and unit + RustFS integration tests + clippy pass.
 
 ---

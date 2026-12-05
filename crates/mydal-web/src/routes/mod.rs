@@ -2,11 +2,15 @@
 
 mod dashboard;
 mod dropbox_auth;
+mod file_format;
+mod files;
 mod health;
 mod login;
 mod router;
 mod storages;
 
+#[cfg(test)]
+mod file_format_test;
 #[cfg(test)]
 mod router_test;
 #[cfg(test)]
