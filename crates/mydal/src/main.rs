@@ -2,9 +2,14 @@
 
 mod auth;
 mod cli;
+mod exit_code;
 mod init;
 
+#[cfg(test)]
+mod exit_code_test;
+
 use std::env;
+use std::process::ExitCode;
 
 use anyhow::{Context, Result};
 use clap::{CommandFactory, FromArgMatches};
@@ -17,13 +22,27 @@ use crate::cli::{
     Cli, ResolvedDispatch, StorageAction, TopLevelCommand, format_available_storages,
     resolve_dispatch,
 };
+use crate::exit_code::AppExitCode;
 
 #[tokio::main]
-async fn main() -> Result<()> {
+async fn main() -> ExitCode {
     tracing_subscriber::fmt()
         .with_env_filter(EnvFilter::from_default_env())
         .init();
 
+    match run().await {
+        Ok(()) => AppExitCode::Success.into_process_code(),
+        Err(err) => {
+            if let Some(clap_err) = err.downcast_ref::<clap::Error>() {
+                clap_err.exit();
+            }
+            eprintln!("Error: {err:#}");
+            AppExitCode::from_error(&err).into_process_code()
+        }
+    }
+}
+
+async fn run() -> Result<()> {
     let cwd = env::current_dir().context("failed to determine current working directory")?;
     let mut cmd = Cli::command();
     if let Ok(registry) = StorageRegistry::load(&cwd) {
@@ -39,15 +58,7 @@ async fn main() -> Result<()> {
         TopLevelCommand::Init => init::run_init_wizard(&project_dir).await,
         TopLevelCommand::Storage(raw_args) => {
             let registry = StorageRegistry::load(&project_dir)?;
-            let dispatch = match resolve_dispatch(&raw_args, &registry) {
-                Ok(dispatch) => dispatch,
-                Err(err) => {
-                    if let Some(clap_err) = err.downcast_ref::<clap::Error>() {
-                        clap_err.exit();
-                    }
-                    return Err(err);
-                }
-            };
+            let dispatch = resolve_dispatch(&raw_args, &registry)?;
             run_storage_action(&dispatch).await
         }
     }

@@ -248,14 +248,14 @@ docs/manual-testing-dropbox.md
 - Done when: pushing a test tag (e.g. `v0.1.0-rc.1`) on a fork produces a release with all
   archives + checksums, and a downloaded binary runs `mydal --help`.
 
-### Phase 12: Docs and polish [STATUS: TODO]
+### Phase 12: Docs and polish [STATUS: DONE]
 - Goal: Usable by someone who has not read this plan.
 - Tasks:
-  - [ ] `README.md`: install (release binaries / `cargo install`), `mydal init`, config locations
+  - [x] `README.md`: install (release binaries / `cargo install`), `mydal init`, config locations
         and precedence, file naming, gitignore advice, Dropbox `auth`, dev RustFS setup,
         `RUST_LOG=mydal=debug`.
-  - [ ] Exit-code enum: success, usage error, config error, storage error, auth error.
-  - [ ] Add LICENSE (needed by release archives - choose license).
+  - [x] Exit-code enum: success, usage error, config error, storage error, auth error.
+  - [x] Add LICENSE (needed by release archives - choose license).
 - Done when: README walkthrough works end to end on a clean checkout.
 
 ---
