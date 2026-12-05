@@ -2,6 +2,7 @@
 //! and file operations.
 
 pub mod config;
+pub mod dropbox;
 pub mod operator;
 pub mod ops;
 

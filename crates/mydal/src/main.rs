@@ -1,11 +1,12 @@
 //! `mydal` CLI entrypoint.
 
+mod auth;
 mod cli;
 mod init;
 
 use std::env;
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Context, Result};
 use clap::{CommandFactory, FromArgMatches};
 use mydal_core::config::StorageRegistry;
 use mydal_core::operator::build_operator;
@@ -61,7 +62,7 @@ async fn run_storage_action(dispatch: &ResolvedDispatch) -> Result<()> {
     );
 
     if matches!(dispatch.action, StorageAction::Auth) {
-        bail!("'mydal {} auth' is not implemented yet", dispatch.name);
+        return auth::run_dropbox_auth_command(dispatch).await;
     }
 
     let op = build_operator(&dispatch.name, &dispatch.storage.config)?;

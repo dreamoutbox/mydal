@@ -213,22 +213,22 @@ docs/manual-testing-dropbox.md
 - Done when: tests pass; `mydal init` against RustFS produces a config that
   `mydal devs3 upload` uses successfully.
 
-### Phase 10: Dropbox `auth` subcommand [STATUS: TODO]
+### Phase 10: Dropbox `auth` subcommand [STATUS: DONE]
 - Goal: `mydal <dropbox-storage> auth` guides the user to obtain/renew a refresh token and saves it.
 - Tasks:
-  - [ ] OAuth 2 code flow (no redirect URI, so no local server): print + try to open
+  - [x] OAuth 2 code flow (no redirect URI, so no local server): print + try to open
         `https://www.dropbox.com/oauth2/authorize?client_id=<app_key>&response_type=code&token_access_type=offline`,
         prompt user to paste the code.
-  - [ ] Exchange code at `https://api.dropboxapi.com/oauth2/token` (reqwest, `app_key`/`app_secret`)
+  - [x] Exchange code at `https://api.dropboxapi.com/oauth2/token` (reqwest, `app_key`/`app_secret`)
         -> `refresh_token`; surface Dropbox error bodies clearly.
-  - [ ] Write `refresh_token` back into the storage's source file via `toml_edit` (keep other content).
-  - [ ] Verify by building the operator and calling `Operator::check()`; print result.
-  - [ ] Wire the "Authorize in browser now" option into `init`.
-  - [ ] Help text explains: access tokens are short-lived and auto-refreshed; re-run `auth` if
+  - [x] Write `refresh_token` back into the storage's source file via `toml_edit` (keep other content).
+  - [x] Verify by building the operator and calling `Operator::check()`; print result.
+  - [x] Wire the "Authorize in browser now" option into `init`.
+  - [x] Help text explains: access tokens are short-lived and auto-refreshed; re-run `auth` if
         the refresh token is revoked or the app's permissions change.
-  - [ ] Unit tests: authorize-URL construction, token-response parsing (success + error JSON),
+  - [x] Unit tests: authorize-URL construction, token-response parsing (success + error JSON),
         write-back into a multi-storage file. Network exchange verified manually.
-  - [ ] `docs/manual-testing-dropbox.md`: create Dropbox app (scopes `files.content.read`,
+  - [x] `docs/manual-testing-dropbox.md`: create Dropbox app (scopes `files.content.read`,
         `files.content.write`, `files.metadata.read`), run `init` -> `auth` -> list/upload/download/delete
         checklist.
 - Done when: unit tests pass; manual checklist completed by the user against a real Dropbox app.

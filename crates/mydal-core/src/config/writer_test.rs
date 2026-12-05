@@ -108,3 +108,43 @@ fn writes_file_creates_parents_detects_existence_and_sets_unix_mode() {
         assert_eq!(mode, 0o600);
     }
 }
+
+#[test]
+fn updates_dropbox_refresh_token_preserving_comments_and_sibling_storages() {
+    let dir = TempDir::new().unwrap();
+    let path = dir.path().join("mydal.dev.toml");
+    let raw = r#"# Personal and dev configs
+[storage.devs3]
+type = "s3"
+bucket = "mydal-dev"
+region = "us-east-1"
+access_key_id = "k"
+secret_access_key = "s"
+
+# Dropbox account
+[storage.mydropbox]
+type = "dropbox"
+app_key = "ak"
+app_secret = "as"
+refresh_token = "old-token"
+"#;
+    fs::write(&path, raw).unwrap();
+
+    let dbx_name = StorageName::new("mydropbox").unwrap();
+    writer::update_dropbox_refresh_token(&path, &dbx_name, "new-refresh-token").unwrap();
+
+    let updated_raw = fs::read_to_string(&path).unwrap();
+    assert!(updated_raw.contains("# Personal and dev configs"));
+    assert!(updated_raw.contains("# Dropbox account"));
+
+    let parsed = ConfigFile::load(&path).unwrap();
+    assert_eq!(parsed.storage.len(), 2);
+    match &parsed.storage[&dbx_name] {
+        StorageConfig::Dropbox(cfg) => {
+            assert_eq!(cfg.app_key, "ak");
+            assert_eq!(cfg.app_secret, "as");
+            assert_eq!(cfg.refresh_token, "new-refresh-token");
+        }
+        other => panic!("expected Dropbox, got {other:?}"),
+    }
+}

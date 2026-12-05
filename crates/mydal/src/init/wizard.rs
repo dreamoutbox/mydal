@@ -10,8 +10,11 @@ use mydal_core::config::writer;
 use mydal_core::config::{DropboxConfig, S3Config, StorageConfig, StorageKind, StorageName};
 use mydal_core::operator::build_operator;
 
+use crate::auth::run_interactive_dropbox_oauth;
 use crate::init::init_answers::{suggested_file_names, validate_config_file_name};
-use crate::init::{InitAnswers, SaveLocation, apply_init_answers, is_secret_config_file};
+use crate::init::{
+    DropboxAuthChoice, InitAnswers, SaveLocation, apply_init_answers, is_secret_config_file,
+};
 
 const AWS_REGIONS: &[&str] = &[
     "us-east-1",
@@ -58,7 +61,7 @@ pub async fn run_init_wizard(project_dir: &Path) -> Result<()> {
 
     let config = match kind {
         StorageKind::S3 => prompt_s3_config()?,
-        StorageKind::Dropbox => prompt_dropbox_config()?,
+        StorageKind::Dropbox => prompt_dropbox_config().await?,
     };
 
     let (location, target_dir) = prompt_save_location(project_dir)?;
@@ -139,19 +142,40 @@ fn prompt_s3_config() -> Result<StorageConfig> {
     }))
 }
 
-fn prompt_dropbox_config() -> Result<StorageConfig> {
+async fn prompt_dropbox_config() -> Result<StorageConfig> {
     let app_key = prompt_non_empty_text("Dropbox app key:", None)?;
     let app_secret = prompt_non_empty_secret("Dropbox app secret:")?;
-    let refresh_token = Password::new("Dropbox refresh token (leave blank to run 'auth' later):")
-        .with_display_mode(PasswordDisplayMode::Masked)
-        .without_confirmation()
-        .prompt()
-        .context("refresh token prompt cancelled")?;
+
+    let choice = Select::new(
+        "How would you like to obtain a Dropbox refresh token?",
+        vec![
+            DropboxAuthChoice::AuthorizeNow,
+            DropboxAuthChoice::PasteRefreshToken,
+        ],
+    )
+    .prompt()
+    .context("Dropbox auth choice cancelled")?;
+
+    let refresh_token = match choice {
+        DropboxAuthChoice::AuthorizeNow => {
+            run_interactive_dropbox_oauth(&app_key, &app_secret).await?
+        }
+        DropboxAuthChoice::PasteRefreshToken => {
+            let token = Password::new(
+                "Dropbox refresh token (leave blank to run 'mydal <name> auth' later):",
+            )
+            .with_display_mode(PasswordDisplayMode::Masked)
+            .without_confirmation()
+            .prompt()
+            .context("refresh token prompt cancelled")?;
+            token.trim().to_owned()
+        }
+    };
 
     Ok(StorageConfig::Dropbox(DropboxConfig {
         app_key,
         app_secret,
-        refresh_token: refresh_token.trim().to_owned(),
+        refresh_token,
     }))
 }
 

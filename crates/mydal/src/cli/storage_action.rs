@@ -49,5 +49,9 @@ pub enum StorageAction {
     },
 
     /// Authorize Dropbox OAuth and save a refresh token (Dropbox storages only).
+    ///
+    /// Dropbox access tokens are short-lived and automatically refreshed by
+    /// `mydal` using the stored refresh token. Re-run `auth` if the refresh
+    /// token is revoked or after changing your Dropbox app's scopes.
     Auth,
 }

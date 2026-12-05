@@ -116,6 +116,67 @@ pub fn write_storage_entry(
     write_secret_file(path, &rendered)
 }
 
+/// Updates only the `refresh_token` key inside `[storage.<name>]` in `existing`
+/// TOML text, preserving comments and all other storages and keys.
+///
+/// # Errors
+///
+/// Returns [`ConfigError::EditToml`] if `existing` is invalid TOML, or
+/// [`ConfigError::WriteFile`] if `[storage.<name>]` is missing.
+pub fn update_dropbox_refresh_token_in_toml(
+    existing: &str,
+    path: &Path,
+    name: &StorageName,
+    refresh_token: &str,
+) -> Result<String, ConfigError> {
+    let mut doc = existing
+        .parse::<DocumentMut>()
+        .map_err(|source| ConfigError::EditToml {
+            path: path.to_path_buf(),
+            source,
+        })?;
+
+    let entry = doc
+        .get_mut("storage")
+        .and_then(Item::as_table_mut)
+        .and_then(|storages| storages.get_mut(name.as_str()))
+        .and_then(Item::as_table_mut)
+        .ok_or_else(|| ConfigError::WriteFile {
+            path: path.to_path_buf(),
+            source: std::io::Error::new(
+                std::io::ErrorKind::NotFound,
+                format!("storage table '[storage.{name}]' not found"),
+            ),
+        })?;
+
+    entry["refresh_token"] = value(refresh_token);
+
+    let mut rendered = doc.to_string();
+    if !rendered.ends_with('\n') {
+        rendered.push('\n');
+    }
+    Ok(rendered)
+}
+
+/// Reads `path`, updates `refresh_token` for `[storage.<name>]`, and writes
+/// the file back with `0600` permissions on Unix.
+///
+/// # Errors
+///
+/// Returns [`ConfigError`] on I/O or TOML editing failure.
+pub fn update_dropbox_refresh_token(
+    path: &Path,
+    name: &StorageName,
+    refresh_token: &str,
+) -> Result<(), ConfigError> {
+    let existing = fs::read_to_string(path).map_err(|source| ConfigError::ReadFile {
+        path: path.to_path_buf(),
+        source,
+    })?;
+    let rendered = update_dropbox_refresh_token_in_toml(&existing, path, name, refresh_token)?;
+    write_secret_file(path, &rendered)
+}
+
 /// Writes `content` to `path` with restricted (`0600` on Unix) permissions,
 /// creating parent directories as needed.
 ///
