@@ -1,0 +1,16 @@
+# Copy this file to `mydal.toml` or `mydal.dev.toml` and fill in your credentials.
+# Files matching `mydal.*.toml` (except this example) are gitignored by default.
+
+[storage.devs3]
+type = "s3"
+bucket = "mydal-dev"
+region = "us-east-1"
+endpoint = "http://localhost:9000"
+access_key_id = "rustfsadmin"
+secret_access_key = "rustfsadmin"
+
+# [storage.mydropbox]
+# type = "dropbox"
+# app_key = "your-dropbox-app-key"
+# app_secret = "your-dropbox-app-secret"
+# refresh_token = "obtain-via-mydal-mydropbox-auth"

@@ -107,16 +107,16 @@ docs/manual-testing-dropbox.md
   - [x] Each `run:` step is a single command (multi-command logic goes in `scripts/`).
 - Done when: workflow is green on the scaffold commit.
 
-### Phase 3: Dev S3 via docker compose [STATUS: TODO]
+### Phase 3: Dev S3 via docker compose [STATUS: DONE]
 - Goal: One command brings up RustFS with a ready-to-use dev bucket.
 - Tasks:
-  - [ ] `docker-compose.yml` with `rustfs/rustfs:latest` (ports 9000/9001, `rustfs_data` volume,
-        `rustfs`/`rustfs` creds, console enabled) per project rules.
-  - [ ] `rustfs` healthcheck as a single inline command.
-  - [ ] `bucket-init` one-shot service (`amazon/aws-cli`) running mounted, executable
+  - [x] `docker-compose.yml` with `rustfs/rustfs:latest` (ports 9000/9001, `rustfs_data` volume,
+        `rustfsadmin`/`rustfsadmin` creds, console enabled) per project rules.
+  - [x] `rustfs` healthcheck as a single inline command.
+  - [x] `bucket-init` one-shot service (`amazon/aws-cli`) running mounted, executable
         `scripts/create-dev-bucket.sh` (shebang, retry loop, idempotent bucket creation),
         `depends_on: rustfs: condition: service_healthy`.
-  - [ ] `mydal.example.toml` with `[storage.devs3]` pointing at `http://localhost:9000` and a
+  - [x] `mydal.example.toml` with `[storage.devs3]` pointing at `http://localhost:9000` and a
         commented Dropbox example.
 - Done when: `docker compose up -d` leaves bucket `mydal-dev` present; re-running is a no-op;
   console reachable at `http://localhost:9001`.
