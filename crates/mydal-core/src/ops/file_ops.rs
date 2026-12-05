@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use bytes::Bytes;
 use futures::stream::{self, Stream};
 use futures::{StreamExt, TryStreamExt};
-use opendal::{ErrorKind, Operator};
+use opendal::{Buffer, ErrorKind, Operator};
 use tokio::fs::{self, File};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tracing::Instrument;
@@ -22,6 +22,18 @@ const TRANSFER_CHUNK_SIZE: usize = 256 * 1024;
 /// Supports uploads up to ~80 GiB on S3 under the 10,000-part limit while
 /// keeping per-upload memory overhead bounded.
 const MULTIPART_UPLOAD_CHUNK_SIZE: usize = 8 * 1024 * 1024;
+
+/// Default maximum buffered size (150 MiB) for backends whose OpenDAL writer
+/// only supports single-shot uploads (such as Dropbox `OneShotWriter`).
+const ONE_SHOT_UPLOAD_MAX_BYTES: u64 = 150 * 1024 * 1024;
+
+fn one_shot_upload_limit(op: &Operator) -> u64 {
+    op.info()
+        .capability()
+        .write_total_max_size
+        .and_then(|limit| u64::try_from(limit).ok())
+        .unwrap_or(ONE_SHOT_UPLOAD_MAX_BYTES)
+}
 
 fn storage_err(
     operation: &'static str,
@@ -180,14 +192,16 @@ where
     let span = tracing::info_span!("upload_stream", remote = %remote_path);
 
     async move {
-        let mut writer = if op.info().capability().write_can_multi {
-            op.writer_with(&remote_path)
-                .chunk(MULTIPART_UPLOAD_CHUNK_SIZE)
-                .await
-        } else {
-            op.writer(&remote_path).await
+        if !op.info().capability().write_can_multi {
+            let limit = one_shot_upload_limit(op);
+            return upload_stream_one_shot(op, &remote_path, input, limit).await;
         }
-        .map_err(|source| storage_err("upload", &remote_path, source))?;
+
+        let mut writer = op
+            .writer_with(&remote_path)
+            .chunk(MULTIPART_UPLOAD_CHUNK_SIZE)
+            .await
+            .map_err(|source| storage_err("upload", &remote_path, source))?;
 
         futures::pin_mut!(input);
         let mut total_bytes: u64 = 0;
@@ -226,6 +240,51 @@ where
     }
     .instrument(span)
     .await
+}
+
+/// Buffers stream chunks and writes them in a single `op.write` call for
+/// backends without multipart support (such as OpenDAL's Dropbox
+/// `OneShotWriter`).
+pub(crate) async fn upload_stream_one_shot<S, E>(
+    op: &Operator,
+    remote_path: &str,
+    input: S,
+    max_bytes: u64,
+) -> Result<u64, OpsError>
+where
+    S: Stream<Item = Result<Bytes, E>> + Send,
+    E: fmt::Display,
+{
+    futures::pin_mut!(input);
+    let mut chunks = Vec::new();
+    let mut total_bytes: u64 = 0;
+
+    while let Some(item) = input.next().await {
+        let chunk = item.map_err(|err| OpsError::StreamInput {
+            path: remote_path.to_owned(),
+            message: err.to_string(),
+        })?;
+        if chunk.is_empty() {
+            continue;
+        }
+        let next_total = total_bytes.saturating_add(chunk.len() as u64);
+        if next_total > max_bytes {
+            return Err(OpsError::OneShotSizeLimit {
+                path: remote_path.to_owned(),
+                max_bytes,
+            });
+        }
+        chunks.push(chunk);
+        total_bytes = next_total;
+    }
+
+    let buffer = Buffer::from(chunks);
+    op.write(remote_path, buffer)
+        .await
+        .map_err(|source| storage_err("upload", remote_path, source))?;
+
+    tracing::debug!(bytes = total_bytes, "one-shot stream upload complete");
+    Ok(total_bytes)
 }
 
 /// Opens a remote file for streaming download without writing to local disk,
@@ -320,6 +379,30 @@ pub async fn upload_file(
             });
         }
 
+        if !op.info().capability().write_can_multi {
+            let max_bytes = one_shot_upload_limit(op);
+            if meta.len() > max_bytes {
+                return Err(OpsError::OneShotSizeLimit {
+                    path: remote_path,
+                    max_bytes,
+                });
+            }
+            let payload = fs::read(local).await.map_err(|source| OpsError::LocalIo {
+                path: local.to_path_buf(),
+                source,
+            })?;
+            let total_bytes = payload.len() as u64;
+            op.write(&remote_path, payload)
+                .await
+                .map_err(|source| storage_err("upload", &remote_path, source))?;
+            tracing::debug!(bytes = total_bytes, "one-shot file upload complete");
+            return Ok(TransferSummary {
+                local_path: local.to_path_buf(),
+                remote_path,
+                bytes: total_bytes,
+            });
+        }
+
         let mut file = File::open(local)
             .await
             .map_err(|source| OpsError::LocalIo {
@@ -328,7 +411,8 @@ pub async fn upload_file(
             })?;
 
         let mut writer = op
-            .writer(&remote_path)
+            .writer_with(&remote_path)
+            .chunk(MULTIPART_UPLOAD_CHUNK_SIZE)
             .await
             .map_err(|source| storage_err("upload", &remote_path, source))?;
 

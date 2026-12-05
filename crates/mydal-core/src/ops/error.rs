@@ -29,6 +29,9 @@ pub enum OpsError {
     #[error("input stream failed while uploading '{path}': {message}")]
     StreamInput { path: String, message: String },
 
+    #[error("upload for '{path}' exceeds single-shot backend limit of {max_bytes} bytes")]
+    OneShotSizeLimit { path: String, max_bytes: u64 },
+
     #[error("storage {operation} failed for '{path}': {source}")]
     Storage {
         operation: &'static str,

@@ -7,10 +7,10 @@ use opendal::Operator;
 use opendal::services::Memory;
 use tempfile::TempDir;
 
-use crate::ops::file_ops::collect_directory_files;
+use crate::ops::file_ops::{collect_directory_files, upload_stream_one_shot};
 use crate::ops::{
     OpsError, create_directory, delete_path, list_entries, list_files, open_download_stream,
-    stat_entry, upload_stream,
+    stat_entry, upload_file, upload_stream,
 };
 
 fn memory_operator() -> Operator {
@@ -109,4 +109,46 @@ async fn upload_stream_reports_input_stream_error_and_aborts() {
         }
         other => panic!("expected StreamInput, got {other:?}"),
     }
+}
+
+#[tokio::test]
+async fn one_shot_upload_handles_multi_chunk_streams_large_files_and_size_limit() {
+    let op = memory_operator();
+
+    // Multi-chunk stream (> 1 chunk) succeeds on one-shot backends.
+    let multi_chunks = vec![
+        Ok::<Bytes, &str>(Bytes::from(vec![b'a'; 26_864])),
+        Ok(Bytes::from(vec![b'b'; 773])),
+        Ok(Bytes::from(vec![b'c'; 4_096])),
+    ];
+    let written = upload_stream_one_shot(&op, "img1.png", stream::iter(multi_chunks), 1024 * 1024)
+        .await
+        .unwrap();
+    assert_eq!(written, 26_864 + 773 + 4_096);
+    let stored = op.read("img1.png").await.unwrap().to_vec();
+    assert_eq!(stored.len(), 26_864 + 773 + 4_096);
+    assert_eq!(&stored[26_864..26_864 + 773], vec![b'b'; 773].as_slice());
+
+    // Stream exceeding one-shot limit fails cleanly before writing.
+    let oversized = vec![
+        Ok::<Bytes, &str>(Bytes::from(vec![0u8; 64])),
+        Ok(Bytes::from(vec![0u8; 64])),
+    ];
+    let limit_err = upload_stream_one_shot(&op, "too-big.bin", stream::iter(oversized), 100)
+        .await
+        .unwrap_err();
+    assert!(matches!(
+        limit_err,
+        OpsError::OneShotSizeLimit { max_bytes: 100, .. }
+    ));
+
+    // Local file larger than TRANSFER_CHUNK_SIZE (256 KiB) succeeds via upload_file.
+    let dir = TempDir::new().unwrap();
+    let file_path = dir.path().join("big.bin");
+    let payload: Vec<u8> = (0..(400 * 1024)).map(|i| (i % 251) as u8).collect();
+    fs::write(&file_path, &payload).unwrap();
+
+    let summary = upload_file(&op, &file_path, "/big.bin").await.unwrap();
+    assert_eq!(summary.bytes, payload.len() as u64);
+    assert_eq!(op.read("big.bin").await.unwrap().to_vec(), payload);
 }
